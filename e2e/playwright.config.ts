@@ -37,6 +37,9 @@ export default defineConfig({
           process.env.DATABASE_URL ?? 'postgresql://ttb:ttb@localhost:5432/ttb',
         WEB_ORIGIN,
         COOKIE_SECURE: 'false',
+        // Every spec seeds a fresh user via /auth/signup; the production 10/min per-IP cap
+        // trips on a full E2E run (and 3x determinism runs), so relax it for the E2E API only.
+        RATE_LIMIT_AUTH_PER_MIN: '100',
       },
     },
     {
