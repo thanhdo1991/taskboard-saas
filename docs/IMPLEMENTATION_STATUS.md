@@ -198,3 +198,66 @@ re-registration when a card changes columns). Samples after the fix:
 **213 project files** (excluding `node_modules`, `dist`, `.vite-web`, and tool scratch dirs):
 `packages/shared` 26 · `apps/api` 68 · `apps/web` 103 · `e2e` 9 · `docs` 3 · `docker` 1 · root 10
 (includes the pre-existing `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/TASKS.md`, and this file).
+
+---
+
+# P1 Quick-Win Batch (FR-26, FR-33, FR-32, FR-34) — COMPLETE
+
+Completed 2026-12-24. Authoritative incremental docs: `docs/PRD-P1.md`, `docs/ARCHITECTURE-P1.md`,
+`docs/TASKS-P1.md` (14 tasks PT-01..PT-14). **Zero Prisma schema / migration changes.**
+All 8 recommended defaults PQ1–PQ8 approved. Feature order: FR-26 Activity feed → FR-33 Comment
+edit/delete → FR-32 Board polling → FR-34 Profile settings.
+
+## P1 task status
+
+| Task | Scope | Status |
+|---|---|---|
+| PT-01 | Shared contracts (`ACTIVITY_DTO`, `BOARD_POLL_INTERVAL_MS`, `BOARD_MUTATION_KEY`, schemas) | Done |
+| PT-02 | `activityService.listForTask/listForProject`, `GET /tasks/:id/activity`, `GET /projects/:id/activity` | Done |
+| PT-03 | `commentService.update/remove`, redaction, nested `PATCH`/`DELETE /tasks/:id/comments/:commentId` | Done |
+| PT-04 | `activity.int.test.ts`, `comments.int.test.ts`, `permissions.matrix.int.test.ts` additions | Done |
+| PT-05 | Web query tag, `lib/datetime.ts`, comment API/hooks, MSW defaults | Done |
+| PT-06 | `CommentThread` inline edit/delete UI | Done |
+| PT-07 | `CommentThread.test.tsx` (14 cases) | Done |
+| PT-08 | `useActivity`, `lib/activitySentence.ts` (18 verbs), `ActivityFeed`/`ActivityItem` | Done |
+| PT-09 | S10 drawer section + S9 header Activity button & panel Drawer | Done |
+| PT-10 | `ActivityFeed.test.tsx`, `activitySentence.test.ts` | Done |
+| PT-11 | FR-32 polling: `mergePolledBoard`, `shouldSkipBoardPoll`, 15 s interval, `dragActiveRef`, `BOARD_MUTATION_KEY`, sync patch-before-cancel | Done |
+| PT-12 | `useBoardPolling.test.tsx` (10), `useTaskMutations.test.ts` NFR-02 regression (4) | Done |
+| PT-13 | FR-34 `ProfileSettings` live Avatar preview + IANA timezone Autocomplete, `ProfileScreen`, `en.json`, `ProfileSettings.test.tsx` (11) | Done |
+| PT-14 | `flow4-p1-quickwins.spec.ts` (4), `a11y.spec.ts` (3 new), full gate, NFR-02 re-measurement | Done |
+
+## P1 final verification gate (all green, 1 worker for E2E)
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` (+ `npm run typecheck -w e2e`) | PASS |
+| `npm run lint` | PASS — 0 errors, 0 warnings |
+| `npm run build` | PASS |
+| `npm test` | PASS — 72 shared + 8 api + 87 web = **167 tests** |
+| `npm run test:int` | PASS — 11 files / **190 tests** |
+| `npm run test:e2e` | PASS — **15/15** (8 P0 + 4 P1 flows + 7 a11y; 3× determinism on new flows, 4/4 each) |
+| axe serious/critical | **0** on all P0 + P1 surfaces |
+
+Two browser-only focus bugs found by real Chromium E2E and fixed: (1) MUI `<Menu>` focus
+restoration raced with the inline comment editor's `autoFocus`, so Esc closed the whole
+TaskDrawer (`b270003`: `disableRestoreFocus` + deferred `editorRef.focus()`); (2) menu-only
+Escape then left focus on `<body>` (`6ebbe40`: `<Menu onClose>` restores trigger focus). Both
+have unit and Chromium E2E regression assertions.
+
+## NFR-02 re-measurement with FR-32 polling active
+
+Same 200-task seed (`General` = 90 tasks), Chromium + CDP 10 Mbps, production build on :4173,
+optimistic Alt+→ keydown → card appears in target column, 10 samples per run; polling confirmed
+active (1 board GET per 15.1 s).
+
+| Run | p95 | Median | Result |
+|---|---|---|---|
+| Pre-polling baseline (P0, `155c42d`) | 46.7 ms | 42.0 ms | PASS |
+| P1 with polling — run 1 | **63.2 ms** | 56.0 ms | PASS (< 100 ms) |
+| P1 with polling — run 2 | **67.7 ms** | 54.6 ms | PASS (< 100 ms) |
+
+Polling did not regress optimistic UI below the 100 ms target. No P0 route, permission, NFR-02,
+or NFR-03 assertion was relaxed. `e2e/playwright.config.ts` sets `RATE_LIMIT_AUTH_PER_MIN: '100'`
+for the Playwright-booted API webServer only (fresh signup per spec trips the 10/min dev cap on a
+full E2E / determinism run).
