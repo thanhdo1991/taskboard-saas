@@ -1,8 +1,9 @@
 import CloseIcon from '@mui/icons-material/Close';
-import { Alert, Button, Drawer, IconButton } from '@mui/material';
+import { Alert, Button, Divider, Drawer, IconButton } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DESC_MAX, titleSchema } from '@ttb/shared';
+import { ActivityFeed } from '@/components/activity/ActivityFeed';
 import { ErrorPanel } from '@/components/common/ErrorPanel';
 import { DrawerSkeleton } from '@/components/common/Skeletons';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -150,6 +151,10 @@ export function TaskDrawer({ taskId, projectId, onClose }: TaskDrawerProps): JSX
                 <TaskLabelsField task={task} projectId={projectId} canEdit={canEdit} />
 
                 <CommentThread taskId={task.id} canComment={canComment} />
+
+                <Divider sx={{ my: 1 }} />
+
+                <ActivityFeed scope="task" id={task.id} />
 
                 {canDelete ? (
                   <div className="border-t border-surface-border pt-4">

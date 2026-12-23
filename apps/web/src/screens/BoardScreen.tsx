@@ -1,9 +1,12 @@
 import AddIcon from '@mui/icons-material/Add';
-import { Button, Chip } from '@mui/material';
+import CloseIcon from '@mui/icons-material/Close';
+import HistoryIcon from '@mui/icons-material/History';
+import { Button, Chip, Drawer, IconButton } from '@mui/material';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router-dom';
 import type { TaskStatus } from '@ttb/shared';
+import { ActivityFeed } from '@/components/activity/ActivityFeed';
 import { BoardView } from '@/components/board/BoardView';
 import { FilterBar } from '@/components/board/FilterBar';
 import { TaskDrawer } from '@/components/task/TaskDrawer';
@@ -23,6 +26,7 @@ export function BoardScreen(): JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams();
   const filtersApi = useBoardFilters();
   const [newTaskSignal, setNewTaskSignal] = useState(0);
+  const [activityOpen, setActivityOpen] = useState(false);
 
   const { board, isLoading, isError, refetch, loadMoreColumn, loadingColumn } = useBoard(
     projectId,
@@ -98,6 +102,20 @@ export function BoardScreen(): JSX.Element {
     [createTaskMutate],
   );
 
+  /**
+   * Close the project Activity panel first and open S10 after the Drawer exit transition so
+   * two modal focus traps / aria-hidden wrappers never overlap.
+   */
+  const handleOpenActivityTask = useCallback(
+    (taskId: string): void => {
+      setActivityOpen(false);
+      window.setTimeout(() => {
+        openTask(taskId);
+      }, 250);
+    },
+    [openTask],
+  );
+
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4">
@@ -107,16 +125,26 @@ export function BoardScreen(): JSX.Element {
           </h1>
           {archived ? <Chip size="small" label={t('component.projectCard.archived')} /> : null}
         </div>
-        {canCreate ? (
+        <div className="flex items-center gap-2">
           <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={() => setNewTaskSignal((value) => value + 1)}
-            data-testid="board-new-task"
+            variant="outlined"
+            startIcon={<HistoryIcon />}
+            onClick={() => setActivityOpen(true)}
+            data-testid="board-activity-button"
           >
-            {t('screen.board.newTask')}
+            {t('component.activity.openButton')}
           </Button>
-        ) : null}
+          {canCreate ? (
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => setNewTaskSignal((value) => value + 1)}
+              data-testid="board-new-task"
+            >
+              {t('screen.board.newTask')}
+            </Button>
+          ) : null}
+        </div>
       </header>
 
       {readOnly ? (
@@ -153,6 +181,38 @@ export function BoardScreen(): JSX.Element {
           onDeleteTask={handleDeleteTask}
         />
       </div>
+
+      <Drawer
+        anchor="right"
+        open={activityOpen}
+        onClose={() => setActivityOpen(false)}
+        aria-labelledby="board-activity-drawer-title"
+        PaperProps={{ style: { width: 420, maxWidth: '100%' } }}
+      >
+        <div className="flex h-full flex-col">
+          <div className="flex items-center justify-between gap-3 border-b border-surface-border px-5 py-4">
+            <h2 id="board-activity-drawer-title" className="m-0 text-md font-semibold text-ink">
+              {t('component.activity.title')}
+            </h2>
+            <IconButton
+              aria-label={t('common.close')}
+              onClick={() => setActivityOpen(false)}
+              data-testid="board-activity-close"
+            >
+              <CloseIcon fontSize="small" />
+            </IconButton>
+          </div>
+          <div className="column-scroll flex-1 px-5 py-4">
+            {activityOpen ? (
+              <ActivityFeed
+                scope="project"
+                id={projectId}
+                onOpenTask={handleOpenActivityTask}
+              />
+            ) : null}
+          </div>
+        </div>
+      </Drawer>
 
       <TaskDrawer taskId={openTaskId} projectId={projectId} onClose={closeTask} />
     </div>

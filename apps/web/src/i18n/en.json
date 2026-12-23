@@ -375,6 +375,80 @@
       "deleteTitle": "Delete this comment?",
       "deleteBody": "A 'Comment deleted' placeholder will remain."
     },
+    "activity": {
+      "title": "Activity",
+      "openButton": "Activity",
+      "empty": "No activity yet",
+      "loadMore": "Load more activity",
+      "loadError": "We couldn't load the activity.",
+      "loading": "Loading activity…",
+      "formerMember": "Former member",
+      "deletedTask": "a deleted task",
+      "joinComma": ", ",
+      "joinAnd": " and ",
+      "listSeparator": ", ",
+      "fallback": "{{actor}} made a change",
+      "moreFields_one": "and {{count}} more field",
+      "moreFields_other": "and {{count}} more fields",
+      "moreLabels_one": "+{{count}} more label",
+      "moreLabels_other": "+{{count}} more labels",
+      "openTaskLabel": "Open task {{task}}",
+      "fields": {
+        "statusChanged": "changed status from {{from}} to {{to}}",
+        "statusGeneric": "updated the status",
+        "assigneeSet": "assigned to {{name}}",
+        "assigneeCleared": "unassigned",
+        "assigneeGeneric": "changed the assignee",
+        "priorityChanged": "changed priority from {{from}} to {{to}}",
+        "priorityGeneric": "updated the priority",
+        "dueDateSet": "set the due date to {{to}}",
+        "dueDateCleared": "cleared the due date",
+        "dueDateChanged": "changed the due date from {{from}} to {{to}}",
+        "dueDateGeneric": "updated the due date",
+        "labelsSet": "set labels to {{labels}}",
+        "labelsCleared": "cleared the labels",
+        "labelsGeneric": "updated the labels",
+        "titleChanged": "changed the title",
+        "descriptionChanged": "updated the description",
+        "fieldUpdated": "updated {{field}}"
+      },
+      "verbs": {
+        "workspace": {
+          "created": "{{actor}} created the workspace",
+          "updated": "{{actor}} updated workspace settings"
+        },
+        "member": {
+          "added": "{{actor}} added a member",
+          "role_changed": "{{actor}} changed a member's role to {{role}}",
+          "roleChangedGeneric": "{{actor}} changed a member's role",
+          "removed": "{{actor}} removed a member"
+        },
+        "invite": {
+          "created": "{{actor}} created an invite",
+          "revoked": "{{actor}} revoked an invite",
+          "accepted": "{{actor}} accepted an invite"
+        },
+        "project": {
+          "created": "{{actor}} created the project",
+          "createdWithName": "{{actor}} created project {{name}}",
+          "updated": "{{actor}} updated the project details",
+          "archived": "{{actor}} archived the project",
+          "restored": "{{actor}} restored the project"
+        },
+        "task": {
+          "created": "{{actor}} created {{task}}",
+          "updated": "{{actor}} {{details}} on {{task}}",
+          "updatedGeneric": "{{actor}} updated {{task}}",
+          "moved": "{{actor}} moved {{task}} from {{from}} to {{to}}",
+          "reordered": "{{actor}} reordered {{task}}",
+          "deleted": "{{actor}} deleted {{task}}",
+          "restored": "{{actor}} restored {{task}}"
+        },
+        "comment": {
+          "created": "{{actor}} commented on {{task}}"
+        }
+      }
+    },
     "deleteTask": {
       "title": "Delete this task?",
       "body": "{{key}} will be removed from the board. An admin can restore it for 30 days.",
