@@ -1,5 +1,7 @@
 import type { ErrorCode } from '../constants/errors';
 import type {
+  ActivityEntityType,
+  ActivityVerb,
   InviteResolutionState,
   InviteState,
   PaletteColor,
@@ -257,15 +259,50 @@ export interface BoardDto {
 
 export interface CommentDto {
   id: Id;
+  /** Always `''` when `deletedAt !== null` (server-enforced redaction). */
   body: string;
   author: UserSummary;
   createdAt: IsoDate;
   editedAt: IsoDate | null;
+  /** Soft-delete placeholder marker. */
+  deletedAt: IsoDate | null;
 }
 
 export interface CommentCreateResponse {
   comment: CommentDto;
   commentCount: number;
+}
+
+export interface CommentUpdateResponse {
+  comment: CommentDto;
+}
+
+export interface CommentDeleteResponse {
+  /** Redacted comment: `body === ''` and `deletedAt` set. */
+  comment: CommentDto;
+  /** Authoritative `tasks.comment_count` after the decrement. */
+  commentCount: number;
+}
+
+export interface ActivityChange {
+  from: unknown;
+  to: unknown;
+}
+
+export interface ActivityDto {
+  id: Id;
+  verb: ActivityVerb;
+  entityType: ActivityEntityType;
+  /** Null means "Former member"; never includes email. */
+  actor: UserSummary | null;
+  /** Non-null only when the task row exists and is live (safe to open in S10 drawer). */
+  taskId: Id | null;
+  /** e.g. `"GEN-12"`; resolved from task lookup or `changes.key.to` fallback. */
+  taskKey: string | null;
+  changes: Record<string, ActivityChange> | null;
+  /** Null on all P0 rows; fallback for unknown verbs only. */
+  summary: string | null;
+  createdAt: IsoDate;
 }
 
 export interface SearchResultDto {

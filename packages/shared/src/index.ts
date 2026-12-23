@@ -11,6 +11,7 @@ export * from './schemas/project';
 export * from './schemas/task';
 export * from './schemas/label';
 export * from './schemas/comment';
+export * from './schemas/activity';
 export * from './utils/taskKey';
 export * from './utils/dates';
 export * from './utils/rank';

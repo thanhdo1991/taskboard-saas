@@ -10,6 +10,10 @@ export const INVITE_TTL_DAYS = 7;
 export const SEARCH_MIN = 2;
 export const SEARCH_LIMIT_DEFAULT = 20;
 export const SEARCH_LIMIT_MAX = 50;
+export const ACTIVITY_PAGE_DEFAULT = 30;
+export const ACTIVITY_PAGE_MAX = 50;
+/** 15 s default board poll cadence; hard PRD ceiling is ≤ 30 000 ms. */
+export const BOARD_POLL_INTERVAL_MS = 15_000;
 
 export const WORKSPACE_NAME_MAX = 80;
 export const WORKSPACE_DESC_MAX = 500;

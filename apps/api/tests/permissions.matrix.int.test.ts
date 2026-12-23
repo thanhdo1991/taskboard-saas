@@ -31,6 +31,7 @@ interface Fixture {
   workspaceId: string;
   projectId: string;
   taskId: string;
+  memberCommentId: string;
   labelId: string;
   inviteId: string;
   targetUserId: string;
@@ -208,6 +209,32 @@ const CASES: Case[] = [
     allowed: MEMBER_UP,
   },
   {
+    name: 'PATCH /tasks/:taskId/comments/:commentId (member-authored)',
+    method: 'PATCH',
+    url: (f) => `${API}/tasks/${f.taskId}/comments/${f.memberCommentId}`,
+    body: () => ({ body: 'edited in matrix' }),
+    allowed: ['MEMBER'],
+  },
+  {
+    name: 'DELETE /tasks/:taskId/comments/:commentId (member-authored)',
+    method: 'DELETE',
+    url: (f) => `${API}/tasks/${f.taskId}/comments/${f.memberCommentId}`,
+    allowed: ['OWNER', 'ADMIN', 'MEMBER'],
+  },
+  // --- activity feeds ---
+  {
+    name: 'GET /tasks/:taskId/activity',
+    method: 'GET',
+    url: (f) => `${API}/tasks/${f.taskId}/activity`,
+    allowed: ALL,
+  },
+  {
+    name: 'GET /projects/:projectId/activity',
+    method: 'GET',
+    url: (f) => `${API}/projects/${f.projectId}/activity`,
+    allowed: ALL,
+  },
+  {
     name: 'GET /search/tasks',
     method: 'GET',
     url: (f) => `${API}/workspaces/${f.workspaceId}/search/tasks?q=subject`,
@@ -241,6 +268,15 @@ describe('permission matrix', () => {
     const viewer = await addMember(ctx, owner, workspace.workspace.id, `viewer${counter}@example.com`, 'VIEWER');
 
     const task = await createTaskFor(owner, workspace.project.id, { title: 'Subject task' });
+    const commentResponse = await member.client.post(`${API}/tasks/${task.id}/comments`, {
+      body: 'Matrix member comment',
+    });
+    if (commentResponse.statusCode !== 201) {
+      throw new Error(`buildFixture comment failed: ${commentResponse.statusCode}`);
+    }
+    const memberCommentId = member.client.json<{ data: { comment: { id: string } } }>(
+      commentResponse,
+    ).data.comment.id;
 
     const labelResponse = await owner.client.post(
       `${API}/workspaces/${workspace.workspace.id}/labels`,
@@ -262,6 +298,7 @@ describe('permission matrix', () => {
       workspaceId: workspace.workspace.id,
       projectId: workspace.project.id,
       taskId: task.id,
+      memberCommentId,
       labelId,
       inviteId,
       targetUserId: viewer.userId,

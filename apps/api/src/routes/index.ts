@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { createAuthenticateHook } from '../middleware/authenticate';
 import { csrfGuard, requireJsonContentType } from '../plugins/security';
+import activityRoutes from './activity.routes';
 import authRoutes from './auth.routes';
 import boardRoutes from './board.routes';
 import commentsRoutes from './comments.routes';
@@ -38,6 +39,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     await scope.register(boardRoutes);
     await scope.register(labelsRoutes);
     await scope.register(commentsRoutes);
+    await scope.register(activityRoutes);
     await scope.register(searchRoutes);
   });
 }

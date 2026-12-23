@@ -1,7 +1,12 @@
-import { commentListQuerySchema, createCommentSchema } from '@ttb/shared';
+import { commentListQuerySchema, createCommentSchema, updateCommentSchema } from '@ttb/shared';
 import type { FastifyInstance } from 'fastify';
-import { parseWith, queryOf } from '../lib/validate';
-import { requireAuth, requireTask, withTask } from '../middleware/guards';
+import { parseWith, queryOf, routeParam } from '../lib/validate';
+import {
+  requireAuth,
+  requireMembership,
+  requireTask,
+  withTask,
+} from '../middleware/guards';
 import * as commentService from '../services/commentService';
 
 export default async function commentsRoutes(app: FastifyInstance): Promise<void> {
@@ -28,4 +33,38 @@ export default async function commentsRoutes(app: FastifyInstance): Promise<void
     });
     return reply.status(201).send({ data });
   });
+
+  /** FR-33: author-only edit; archived-project parity with POST (no assertNotArchived). */
+  app.patch('/tasks/:taskId/comments/:commentId', { preHandler: [withTask('MEMBER')] }, async (req) => {
+    const task = requireTask(req);
+    const actorId = requireAuth(req).userId;
+    const role = requireMembership(req).role;
+    const input = parseWith(updateCommentSchema, req.body);
+    const data = await commentService.update(app.prisma, {
+      task,
+      commentId: routeParam(req, 'commentId'),
+      actorId,
+      role,
+      body: input.body,
+    });
+    return { data };
+  });
+
+  /** FR-33: author or Owner/Admin soft delete; archived-project parity with POST. */
+  app.delete(
+    '/tasks/:taskId/comments/:commentId',
+    { preHandler: [withTask('MEMBER')] },
+    async (req) => {
+      const task = requireTask(req);
+      const actorId = requireAuth(req).userId;
+      const role = requireMembership(req).role;
+      const data = await commentService.remove(app.prisma, {
+        task,
+        commentId: routeParam(req, 'commentId'),
+        actorId,
+        role,
+      });
+      return { data };
+    },
+  );
 }

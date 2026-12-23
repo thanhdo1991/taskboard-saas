@@ -13,6 +13,11 @@ export const createCommentSchema = z.object({
 });
 export type CreateCommentInput = z.infer<typeof createCommentSchema>;
 
+export const updateCommentSchema = z.object({
+  body: commentBodySchema,
+});
+export type UpdateCommentInput = z.infer<typeof updateCommentSchema>;
+
 export const commentListQuerySchema = z.object({
   cursor: z.preprocess(
     (value) => (value === '' || value === null || value === undefined ? undefined : value),
