@@ -1,5 +1,7 @@
 # Team Task Board (P0)
 
+[![CI](https://github.com/thanhdo1991/taskboard-saas/actions/workflows/ci.yml/badge.svg)](https://github.com/thanhdo1991/taskboard-saas/actions/workflows/ci.yml)
+
 A multi-tenant Team Task Board SaaS implementing FR-01..FR-21: server-side sessions, workspace
 roles, single-use invites, projects, a 4-column drag-and-drop board with keyboard moves,
 optimistic updates with rollback, inline task editing, labels, comments, search, soft delete with
