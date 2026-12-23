@@ -11,6 +11,7 @@ import type {
 } from '@ttb/shared';
 import { placeRank } from '@ttb/shared';
 import { errorMessageKey } from '@/api/client';
+import { BOARD_MUTATION_KEY } from '@/api/queryClient';
 import {
   createTask as createTaskRequest,
   deleteTask as deleteTaskRequest,
@@ -273,6 +274,7 @@ export function useTaskMutations(projectId: string) {
 
   // ---- move (drag, "Move to…", Alt+arrows) -------------------------------
   const moveTask = useMutation<TaskDto, unknown, MoveVariables, { previous: BoardSnapshot }>({
+    mutationKey: BOARD_MUTATION_KEY,
     mutationFn: ({ taskId, status, beforeTaskId, afterTaskId }) =>
       moveTaskRequest(taskId, { status, beforeTaskId: beforeTaskId ?? null, afterTaskId: afterTaskId ?? null }),
     onMutate: async (variables) => {
@@ -315,9 +317,10 @@ export function useTaskMutations(projectId: string) {
     CreateTaskVariables,
     { previous: BoardSnapshot; tempId: string }
   >({
+    mutationKey: BOARD_MUTATION_KEY,
     mutationFn: ({ title, status }) => createTaskRequest(projectId, { title, status }),
     onMutate: async (variables) => {
-      await queryClient.cancelQueries({ queryKey: boardPrefix });
+      // NFR-02: synchronous snapshot → synchronous optimistic card → cancel in-flight polls.
       const previous = snapshotBoards();
       const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const now = new Date().toISOString();
@@ -346,6 +349,7 @@ export function useTaskMutations(projectId: string) {
         if (!board) continue;
         queryClient.setQueryData(key, insertTaskIntoColumn(board, temp, variables.status));
       }
+      await queryClient.cancelQueries({ queryKey: boardPrefix });
       return { previous, tempId };
     },
     onError: (error, _variables, context) => {
@@ -369,16 +373,20 @@ export function useTaskMutations(projectId: string) {
     PatchFieldVariables,
     { previousBoards: BoardSnapshot; previousTask: TaskDto | undefined }
   >({
+    mutationKey: BOARD_MUTATION_KEY,
     mutationFn: ({ taskId, input }) => updateTaskRequest(taskId, input),
     onMutate: async (variables) => {
-      await queryClient.cancelQueries({ queryKey: boardPrefix });
-      await queryClient.cancelQueries({ queryKey: ['task', variables.taskId] });
+      // NFR-02: snapshot both caches and patch synchronously before cancelling queries.
       const previousBoards = snapshotBoards();
       const previousTask = queryClient.getQueryData<TaskDto>(['task', variables.taskId]);
       queryClient.setQueryData<TaskDto>(['task', variables.taskId], (old) =>
         old ? { ...old, ...variables.patch } : old,
       );
       patchBoards((board) => patchTaskInBoard(board, variables.taskId, variables.patch));
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: boardPrefix }),
+        queryClient.cancelQueries({ queryKey: ['task', variables.taskId] }),
+      ]);
       return { previousBoards, previousTask };
     },
     onError: (error, variables, context) => {
@@ -398,12 +406,14 @@ export function useTaskMutations(projectId: string) {
 
   // ---- delete ------------------------------------------------------------
   const deleteTask = useMutation<void, unknown, DeleteTaskVariables, { previous: BoardSnapshot }>({
+    mutationKey: BOARD_MUTATION_KEY,
     mutationFn: ({ taskId }) => deleteTaskRequest(taskId),
     onMutate: async ({ taskId }) => {
-      await queryClient.cancelQueries({ queryKey: boardPrefix });
+      // NFR-02: snapshot → synchronous optimistic removal → cancel in-flight polls.
       const previous = snapshotBoards();
       patchBoards((board) => removeTaskFromBoard(board, taskId));
       queryClient.removeQueries({ queryKey: ['task', taskId] });
+      await queryClient.cancelQueries({ queryKey: boardPrefix });
       return { previous };
     },
     onError: (error, _variables, context) => {

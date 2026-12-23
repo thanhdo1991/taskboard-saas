@@ -11,7 +11,7 @@ import {
 } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BoardDto, BoardFilters, TaskStatus } from '@ttb/shared';
 import { useAnnouncer } from '@/hooks/useAnnouncer';
@@ -42,6 +42,8 @@ export interface UseBoardDndOptions {
   board: BoardDto | undefined;
   /** `can('task:move')` — false for Viewers and archived projects. */
   canMove: boolean;
+  /** FR-32: shared drag-state ref so polling skips ticks while a drag is active (no re-render). */
+  dragActiveRef?: MutableRefObject<string | null>;
 }
 
 export interface BoardDnd {
@@ -64,6 +66,7 @@ export function useBoardDnd({
   filters,
   board,
   canMove,
+  dragActiveRef,
 }: UseBoardDndOptions): BoardDnd {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -74,6 +77,9 @@ export function useBoardDnd({
   const moveTaskMutate = moveTask.mutate;
 
   const snapshotRef = useRef<BoardSnapshot | null>(null);
+  const internalDragRef = useRef<string | null>(null);
+  // Called unconditionally above; the shared ref wins when BoardScreen provides one.
+  const activeRef = dragActiveRef ?? internalDragRef;
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
 
   // Memoised so `readBoard` and the move callbacks stay referentially stable — otherwise
@@ -123,9 +129,10 @@ export function useBoardDnd({
       snapshotRef.current = queryClient.getQueriesData<BoardDto>({
         queryKey: ['board', projectId],
       });
+      activeRef.current = String(event.active.id);
       setActiveTaskId(String(event.active.id));
     },
-    [canMove, queryClient, projectId],
+    [canMove, queryClient, projectId, activeRef],
   );
 
   const onDragOver = useCallback(
@@ -168,6 +175,8 @@ export function useBoardDnd({
       const activeId = String(event.active.id);
       const snapshot = snapshotRef.current;
       snapshotRef.current = null;
+      // Clear the drag ref before any early return, right where activeTaskId clears.
+      activeRef.current = null;
       setActiveTaskId(null);
       if (!canMove) return;
 
@@ -219,7 +228,7 @@ export function useBoardDnd({
         },
       );
     },
-    [canMove, readBoard, queryClient, moveTaskMutate, announceMoved, announceRollback],
+    [canMove, readBoard, queryClient, moveTaskMutate, announceMoved, announceRollback, activeRef],
   );
 
   const onDragCancel = useCallback(() => {
@@ -227,8 +236,9 @@ export function useBoardDnd({
       for (const [key, data] of snapshotRef.current) queryClient.setQueryData(key, data);
     }
     snapshotRef.current = null;
+    activeRef.current = null;
     setActiveTaskId(null);
-  }, [queryClient]);
+  }, [queryClient, activeRef]);
 
   const moveTaskToStatus = useCallback(
     (taskId: string, status: TaskStatus) => {

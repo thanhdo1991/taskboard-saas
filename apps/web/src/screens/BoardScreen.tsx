@@ -2,7 +2,7 @@ import AddIcon from '@mui/icons-material/Add';
 import CloseIcon from '@mui/icons-material/Close';
 import HistoryIcon from '@mui/icons-material/History';
 import { Button, Chip, Drawer, IconButton } from '@mui/material';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router-dom';
 import type { TaskStatus } from '@ttb/shared';
@@ -27,10 +27,13 @@ export function BoardScreen(): JSX.Element {
   const filtersApi = useBoardFilters();
   const [newTaskSignal, setNewTaskSignal] = useState(0);
   const [activityOpen, setActivityOpen] = useState(false);
+  // FR-32: shared ref read by the poll skip predicate without triggering any React render.
+  const dragActiveRef = useRef<string | null>(null);
 
   const { board, isLoading, isError, refetch, loadMoreColumn, loadingColumn } = useBoard(
     projectId,
     filtersApi.filters,
+    { dragActiveRef },
   );
   const { data: projectDetail } = useProject(projectId);
   const permissions = usePermissions();
@@ -179,6 +182,7 @@ export function BoardScreen(): JSX.Element {
           onLoadMore={handleLoadMore}
           onCreateTask={handleCreateTask}
           onDeleteTask={handleDeleteTask}
+          dragActiveRef={dragActiveRef}
         />
       </div>
 

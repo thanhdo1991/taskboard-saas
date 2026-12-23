@@ -68,9 +68,19 @@ export async function restoreTask(taskId: string): Promise<TaskDto> {
   return result.task;
 }
 
-/** FR-12: every column the server describes, its count and its first page. */
-export function getBoard(projectId: string, filters: BoardFilters): Promise<BoardDto> {
-  return apiFetch<BoardDto>(`/projects/${projectId}/board`, { query: filterQuery(filters) });
+/**
+ * FR-12: every column the server describes, its count and its first page.
+ * FR-32: forward TanStack Query's `AbortSignal` so `cancelQueries` aborts an in-flight poll.
+ */
+export function getBoard(
+  projectId: string,
+  filters: BoardFilters,
+  options: { signal?: AbortSignal } = {},
+): Promise<BoardDto> {
+  return apiFetch<BoardDto>(`/projects/${projectId}/board`, {
+    query: filterQuery(filters),
+    signal: options.signal,
+  });
 }
 
 export interface ColumnPageParams {

@@ -544,8 +544,12 @@
     "profileSettings": {
       "displayName": "Display name",
       "avatarColor": "Avatar colour",
+      "previewLabel": "Preview",
       "timezone": "Timezone",
       "timezoneHint": "Due dates and “today” are calculated in this timezone.",
+      "timezoneSearchPlaceholder": "Search timezones",
+      "invalidTimezone": "Unknown timezone",
+      "useBrowserTimezone": "Use browser timezone",
       "save": "Save profile",
       "saved": "Profile saved",
       "signOut": "Sign out"

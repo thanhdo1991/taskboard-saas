@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import type { UpdateProfileInput } from '@ttb/shared';
@@ -18,15 +18,22 @@ export function ProfileScreen(): JSX.Element {
   const { user, signOut, refresh } = useAuth();
   const updateProfile = useUpdateProfile();
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<unknown>(null);
   const savedTimer = useRef<number | null>(null);
 
+  useEffect(() => () => {
+    if (savedTimer.current !== null) window.clearTimeout(savedTimer.current);
+  }, []);
+
   const handleSave = (values: UpdateProfileInput): void => {
+    setSaveError(null);
     updateProfile.mutate(values, {
       onSuccess: () => {
         setSaved(true);
         if (savedTimer.current !== null) window.clearTimeout(savedTimer.current);
-        savedTimer.current = window.setTimeout(() => setSaved(false), 1500);
+        savedTimer.current = window.setTimeout(() => setSaved(false), 3000);
       },
+      onError: (error) => setSaveError(error),
     });
   };
 
@@ -58,6 +65,7 @@ export function ProfileScreen(): JSX.Element {
           saved={saved}
           onSave={handleSave}
           onSignOut={handleSignOut}
+          serverError={saveError}
         />
       )}
     </main>

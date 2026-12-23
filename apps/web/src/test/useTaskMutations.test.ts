@@ -1,14 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { renderHook } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createElement } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 import type { BoardDto, TaskDto } from '@ttb/shared';
 import { rankAfter, rankBetween } from '@ttb/shared';
+import { createQueryClient } from '@/api/queryClient';
+import { ToastProvider } from '@/contexts/ToastContext';
+import { boardQueryKey } from '@/hooks/useBoard';
 import {
   applyMove,
   insertTaskIntoColumn,
   removeTaskFromBoard,
   replaceTaskInBoard,
   resolveTargetIndex,
+  useTaskMutations,
 } from '@/hooks/useTaskMutations';
-import { boardFixture, taskFixture, secondTaskFixture } from './fixtures';
+import '@/i18n';
+import { boardFixture, PROJECT_ID, taskFixture, secondTaskFixture } from './fixtures';
 
 /** Builds a board with `count` tasks in one column using strictly increasing rank keys. */
 function columnBoard(status: 'TODO' | 'IN_PROGRESS', ranks: string[]): BoardDto {
@@ -111,3 +119,87 @@ describe('optimistic board transforms', () => {
     ).not.toBeNull();
   });
 });
+
+/**
+ * NFR-02 / FR-32 AC5 regression: every board-affecting task mutation must snapshot and patch
+ * the board cache synchronously BEFORE its first `await` (`cancelQueries`). By mocking
+ * `cancelQueries` with a never-resolving promise, a regression that awaits cancellation before
+ * patching leaves the cache untouched when `mutate()` returns, so this test genuinely fails.
+ */
+describe('NFR-02 synchronous optimistic patch', () => {
+  function setup() {
+    const queryClient = createQueryClient();
+    const key = boardQueryKey(PROJECT_ID, {});
+    queryClient.setQueryData<BoardDto>(key, boardFixture);
+    const cancelSpy = vi
+      .spyOn(queryClient, 'cancelQueries')
+      .mockImplementation(() => new Promise<void>(() => undefined));
+    const { result } = renderHook(() => useTaskMutations(PROJECT_ID), {
+      wrapper: ({ children }) =>
+        createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          createElement(ToastProvider, null, children),
+        ),
+    });
+    return { queryClient, key, cancelSpy, result };
+  }
+
+  it('moveTask patches the board synchronously before cancelQueries resolves', () => {
+    const { queryClient, key, cancelSpy, result } = setup();
+    result.current.moveTask.mutate({ taskId: taskFixture.id, status: 'DONE' });
+
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    const patched = queryClient.getQueryData<BoardDto>(key);
+    expect(idsInColumn(patched, 'IN_PROGRESS')).not.toContain(taskFixture.id);
+    expect(idsInColumn(patched, 'DONE')).toContain(taskFixture.id);
+  });
+
+  it('createTask inserts the provisional card synchronously before cancelQueries resolves', () => {
+    const { queryClient, key, cancelSpy, result } = setup();
+    result.current.createTask.mutate({ title: 'Optimistic card', status: 'TODO' });
+
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    const patched = queryClient.getQueryData<BoardDto>(key);
+    const todo = patched?.columns.find((column) => column.status === 'TODO');
+    expect(
+      todo?.tasks.some(
+        (task) => task.title === 'Optimistic card' && 'isOptimistic' in task && task.isOptimistic === true,
+      ),
+    ).toBe(true);
+    expect(todo?.count).toBe((boardFixture.columns[0]?.count ?? 0) + 1);
+  });
+
+  it('patchField updates the board and task cache synchronously before cancelQueries resolves', () => {
+    const { queryClient, key, cancelSpy, result } = setup();
+    queryClient.setQueryData<TaskDto>(['task', taskFixture.id], taskFixture);
+    result.current.patchField.mutate({
+      taskId: taskFixture.id,
+      input: { title: 'Patched title' },
+      patch: { title: 'Patched title' },
+    });
+
+    expect(cancelSpy).toHaveBeenCalledTimes(2); // board prefix + ['task', taskId]
+    const patched = queryClient.getQueryData<BoardDto>(key);
+    expect(
+      patched?.columns
+        .flatMap((column) => column.tasks)
+        .find((task) => task.id === taskFixture.id)?.title,
+    ).toBe('Patched title');
+    expect(queryClient.getQueryData<TaskDto>(['task', taskFixture.id])?.title).toBe('Patched title');
+  });
+
+  it('deleteTask removes the card synchronously before cancelQueries resolves', () => {
+    const { queryClient, key, cancelSpy, result } = setup();
+    result.current.deleteTask.mutate({ taskId: taskFixture.id });
+
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    const patched = queryClient.getQueryData<BoardDto>(key);
+    expect(idsInColumn(patched, 'IN_PROGRESS')).not.toContain(taskFixture.id);
+    expect(patched?.columns.find((column) => column.status === 'IN_PROGRESS')?.count).toBe(0);
+  });
+});
+
+function idsInColumn(board: BoardDto | undefined, status: TaskDto['status']): string[] {
+  return board?.columns.find((column) => column.status === status)?.tasks.map((task) => task.id) ?? [];
+}

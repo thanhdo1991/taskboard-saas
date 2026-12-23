@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CreateLabelInput, LabelDto, UpdateLabelInput } from '@ttb/shared';
 import { errorMessageKey } from '@/api/client';
+import { BOARD_MUTATION_KEY } from '@/api/queryClient';
 import {
   createLabel as createLabelRequest,
   deleteLabel as deleteLabelRequest,
@@ -41,18 +42,21 @@ export function useLabelMutations(workspaceId: string) {
   }, [queryClient, workspaceId]);
 
   const createLabel = useMutation<LabelDto, unknown, CreateLabelInput>({
+    mutationKey: BOARD_MUTATION_KEY,
     mutationFn: (input) => createLabelRequest(workspaceId, input),
     onSuccess: invalidate,
     onError: (error) => enqueue({ severity: 'error', message: t(errorMessageKey(error)) }),
   });
 
   const updateLabel = useMutation<LabelDto, unknown, { labelId: string; input: UpdateLabelInput }>({
+    mutationKey: BOARD_MUTATION_KEY,
     mutationFn: ({ labelId, input }) => updateLabelRequest(labelId, input),
     onSuccess: invalidate,
     onError: (error) => enqueue({ severity: 'error', message: t(errorMessageKey(error)) }),
   });
 
   const deleteLabel = useMutation<void, unknown, { labelId: string }>({
+    mutationKey: BOARD_MUTATION_KEY,
     mutationFn: ({ labelId }) => deleteLabelRequest(labelId),
     onSuccess: invalidate,
     onError: (error) => enqueue({ severity: 'error', message: t(errorMessageKey(error)) }),

@@ -1,5 +1,6 @@
 import { DndContext, DragOverlay } from '@dnd-kit/core';
 import { useTranslation } from 'react-i18next';
+import type { MutableRefObject } from 'react';
 import type { BoardDto, BoardFilters, TaskStatus } from '@ttb/shared';
 import { EmptyState } from '@/components/common/EmptyState';
 import { ErrorPanel } from '@/components/common/ErrorPanel';
@@ -32,6 +33,7 @@ export interface BoardViewProps {
   onLoadMore: (status: TaskStatus) => void;
   onCreateTask: (status: TaskStatus, title: string) => void;
   onDeleteTask: (taskId: string) => void;
+  dragActiveRef?: MutableRefObject<string | null>;
 }
 
 export function BoardView({
@@ -53,9 +55,10 @@ export function BoardView({
   onLoadMore,
   onCreateTask,
   onDeleteTask,
+  dragActiveRef,
 }: BoardViewProps): JSX.Element {
   const { t } = useTranslation();
-  const dnd = useBoardDnd({ projectId, filters, board, canMove });
+  const dnd = useBoardDnd({ projectId, filters, board, canMove, dragActiveRef });
 
   if (isLoading && !board) return <BoardSkeleton />;
   if (isError && !board) return <ErrorPanel onRetry={onRetry} />;
