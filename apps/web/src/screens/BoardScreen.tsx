@@ -3,6 +3,7 @@ import { Button, Chip } from '@mui/material';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router-dom';
+import type { TaskStatus } from '@ttb/shared';
 import { BoardView } from '@/components/board/BoardView';
 import { FilterBar } from '@/components/board/FilterBar';
 import { TaskDrawer } from '@/components/task/TaskDrawer';
@@ -30,6 +31,8 @@ export function BoardScreen(): JSX.Element {
   const { data: projectDetail } = useProject(projectId);
   const permissions = usePermissions();
   const { createTask, deleteTask } = useTaskMutations(projectId);
+  const createTaskMutate = createTask.mutate;
+  const deleteTaskMutate = deleteTask.mutate;
 
   const openTaskId = searchParams.get('task');
 
@@ -67,16 +70,33 @@ export function BoardScreen(): JSX.Element {
   const totalCount = board?.columns.reduce((sum, column) => sum + column.count, 0) ?? 0;
   const creatingStatus = createTask.isPending ? (createTask.variables?.status ?? null) : null;
 
-  const handleDeleteTask = (taskId: string): void => {
-    deleteTask.mutate(
-      { taskId },
-      {
-        onSuccess: () => {
-          if (openTaskId === taskId) closeTask();
+  const handleDeleteTask = useCallback(
+    (taskId: string): void => {
+      deleteTaskMutate(
+        { taskId },
+        {
+          onSuccess: () => {
+            if (openTaskId === taskId) closeTask();
+          },
         },
-      },
-    );
-  };
+      );
+    },
+    [deleteTaskMutate, openTaskId, closeTask],
+  );
+
+  const handleLoadMore = useCallback(
+    (status: TaskStatus): void => {
+      void loadMoreColumn(status);
+    },
+    [loadMoreColumn],
+  );
+
+  const handleCreateTask = useCallback(
+    (status: TaskStatus, title: string): void => {
+      createTaskMutate({ title, status });
+    },
+    [createTaskMutate],
+  );
 
   return (
     <div className="flex h-full flex-col">
@@ -128,8 +148,8 @@ export function BoardScreen(): JSX.Element {
           creatingStatus={creatingStatus}
           newTaskSignal={newTaskSignal}
           onOpenTask={openTask}
-          onLoadMore={(status) => void loadMoreColumn(status)}
-          onCreateTask={(status, title) => createTask.mutate({ title, status })}
+          onLoadMore={handleLoadMore}
+          onCreateTask={handleCreateTask}
           onDeleteTask={handleDeleteTask}
         />
       </div>

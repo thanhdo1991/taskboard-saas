@@ -2,6 +2,7 @@ import { Button } from '@mui/material';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import clsx from 'clsx';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BoardColumnDto, TaskStatus } from '@ttb/shared';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -29,7 +30,8 @@ export interface BoardColumnProps {
   onCreateTask: (status: TaskStatus, title: string) => void;
 }
 
-export function BoardColumn({
+/** Memoised alongside TaskCard so untouched columns skip re-rendering on an optimistic move. */
+export const BoardColumn = memo(function BoardColumn({
   column,
   canMove,
   canCreate,
@@ -129,4 +131,4 @@ export function BoardColumn({
       ) : null}
     </section>
   );
-}
+});

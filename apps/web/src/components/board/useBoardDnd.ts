@@ -11,7 +11,7 @@ import {
 } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BoardDto, BoardFilters, TaskStatus } from '@ttb/shared';
 import { useAnnouncer } from '@/hooks/useAnnouncer';
@@ -69,16 +69,34 @@ export function useBoardDnd({
   const queryClient = useQueryClient();
   const { announce, announceError } = useAnnouncer();
   const { moveTask } = useTaskMutations(projectId);
+  // `mutate` is referentially stable across renders (unlike the mutation result object),
+  // so callbacks that depend on it don't invalidate every memoised TaskCard (NFR-02).
+  const moveTaskMutate = moveTask.mutate;
 
   const snapshotRef = useRef<BoardSnapshot | null>(null);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
 
-  const queryKey = boardQueryKey(projectId, filters);
+  // Memoised so `readBoard` and the move callbacks stay referentially stable — otherwise
+  // every memoised TaskCard re-renders on each optimistic update (NFR-02).
+  const queryKey = useMemo(() => boardQueryKey(projectId, filters), [projectId, filters]);
 
+  // dnd-kit's `useSensor` memoises on `[sensor, options]` and `useSensors` on `[...sensors]`.
+  // Stable option objects therefore give a stable `sensors` array, which keeps DndContext's
+  // `InternalContext` referentially stable so memoised TaskCards don't re-render through
+  // context on an optimistic board update (NFR-02).
+  const pointerOptions = useMemo(() => ({ activationConstraint: { distance: 8 } }), []);
+  const touchOptions = useMemo(
+    () => ({ activationConstraint: { delay: 180, tolerance: 6 } }),
+    [],
+  );
+  const keyboardOptions = useMemo(
+    () => ({ coordinateGetter: sortableKeyboardCoordinates }),
+    [],
+  );
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    useSensor(PointerSensor, pointerOptions),
+    useSensor(TouchSensor, touchOptions),
+    useSensor(KeyboardSensor, keyboardOptions),
   );
 
   const readBoard = useCallback(
@@ -187,7 +205,7 @@ export function useBoardDnd({
       const taskKey = position.task.key;
       const targetStatus = position.column.status;
 
-      moveTask.mutate(
+      moveTaskMutate(
         {
           taskId: activeId,
           status: targetStatus,
@@ -201,7 +219,7 @@ export function useBoardDnd({
         },
       );
     },
-    [canMove, readBoard, queryClient, moveTask, announceMoved, announceRollback],
+    [canMove, readBoard, queryClient, moveTaskMutate, announceMoved, announceRollback],
   );
 
   const onDragCancel = useCallback(() => {
@@ -226,7 +244,7 @@ export function useBoardDnd({
       const last = targetColumn?.tasks[targetColumn.tasks.length - 1] ?? null;
 
       // Append to the end of the target column: after = last card, before = nothing.
-      moveTask.mutate(
+      moveTaskMutate(
         {
           taskId,
           status,
@@ -239,7 +257,7 @@ export function useBoardDnd({
         },
       );
     },
-    [canMove, readBoard, moveTask, announceMoved, announceRollback],
+    [canMove, readBoard, moveTaskMutate, announceMoved, announceRollback],
   );
 
   const moveTaskRelative = useCallback(

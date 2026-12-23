@@ -2,7 +2,7 @@ import { Chip } from '@mui/material';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import clsx from 'clsx';
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { memo, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TaskStatus } from '@ttb/shared';
 import { formatDateOnly } from '@ttb/shared';
@@ -113,7 +113,12 @@ export function TaskCardContent({
   );
 }
 
-export function TaskCard({
+/**
+ * Memoised so an optimistic move only re-renders the cards whose `task` reference actually
+ * changed (the moved card) — `applyMove` keeps every other task object referentially stable.
+ * NFR-02: avoids a full 90-card React re-render on every drag / Alt+Arrow move.
+ */
+export const TaskCard = memo(function TaskCard({
   task,
   status,
   canMove,
@@ -207,4 +212,4 @@ export function TaskCard({
       />
     </article>
   );
-}
+});

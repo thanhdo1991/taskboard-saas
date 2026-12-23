@@ -167,14 +167,31 @@ API timings = 20 samples each on a warm localhost connection.
 | `GET /api/v1/projects/:id/board` p95 | < 300 ms | **38 ms** (median 27 ms) | PASS |
 | `PATCH /api/v1/tasks/:id` p95 | < 500 ms | **17 ms** (median 15 ms) | PASS |
 | `POST /api/v1/tasks/:id/move` p95 | < 500 ms | **18 ms** (median 16 ms) | PASS |
-| Optimistic UI (Alt+→ keydown → card appears in target column) | < 100 ms | **140 ms p95** (median 118 ms) | **MISS** — full-board React re-render of 90 cards; `TaskCard`/`BoardColumn` are not memoised |
+| Optimistic UI (Alt+→ keydown → card appears in target column) | < 100 ms | **46.7 ms p95** (median 42.0 ms; 2nd run 65.9 ms p95) | **PASS** (was 140 ms p95 / MISS) |
 
 Notes: FCP samples on the production build were `392, 80, 84, 84, 80, 108, 72, 52, 108, 88` ms —
 the single 392 ms outlier is the first (cold browser/cache) load; subsequent loads are 52–108 ms.
-The optimistic-update miss is client-side render cost, not network latency (the TanStack Query
-cache is patched synchronously); memoising `TaskCard` with stable callbacks is the recommended fix.
 `vite.config.ts` gained a `preview.proxy` for `/api` so the production build can be measured/used
 against the API on one origin.
+
+**Optimistic UI fix (NFR-02):** the 140 ms miss was client-side render cost, not network latency
+(the TanStack Query cache is patched synchronously in `onMutate`). CPU profiling showed i18next
+`translate()` + MUI theme/style work across all 90 cards. Root cause: `useBoardDnd` passed fresh
+inline `options` objects to `useSensor(...)`, so `useSensors` returned a new `sensors` array on
+every render; that invalidated dnd-kit's `InternalContext` and forced every `useSortable` card to
+re-render through context, bypassing `memo`. Changes:
+- `apps/web/src/components/board/useBoardDnd.ts`: memoised the sensor `options` with `useMemo`
+  (stabilises `sensors` → `DndContext` `InternalContext`); destructured the stable `moveTask.mutate`
+  and memoised `queryKey` via `useMemo`.
+- `apps/web/src/components/board/TaskCard.tsx` and `BoardColumn.tsx`: wrapped in `memo`.
+- `apps/web/src/screens/BoardScreen.tsx`: stable `useCallback` handlers + `mutate` refs.
+- `apps/web/src/hooks/useTaskMutations.ts`: patch the board cache synchronously before
+  `await queryClient.cancelQueries(...)` in `moveTask.onMutate`.
+
+Render count for a single optimistic move on the 90-card `General` board dropped from 180 → 48
+(only the two affected columns re-render; the remaining cost is dnd-kit's `draggableNodes`
+re-registration when a card changes columns). Samples after the fix:
+`42.8, 38.9, 41.7, 42.0, 46.3, 33.0, 46.7, 45.2, 41.1, 42.0` ms.
 
 ## File count
 

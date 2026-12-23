@@ -276,7 +276,9 @@ export function useTaskMutations(projectId: string) {
     mutationFn: ({ taskId, status, beforeTaskId, afterTaskId }) =>
       moveTaskRequest(taskId, { status, beforeTaskId: beforeTaskId ?? null, afterTaskId: afterTaskId ?? null }),
     onMutate: async (variables) => {
-      await queryClient.cancelQueries({ queryKey: boardPrefix });
+      // Patch the cache synchronously before any await so the optimistic card appears in the
+      // same tick as the input (NFR-02 < 100 ms). `cancelQueries` still runs before onMutate
+      // resolves, so an in-flight fetch cannot overwrite this optimistic state.
       // The drag path patched on drag-over; its pre-drag snapshot is the rollback target.
       const previous = variables.snapshot ?? snapshotBoards();
       if (!variables.snapshot) {
@@ -290,6 +292,7 @@ export function useTaskMutations(projectId: string) {
           );
         }
       }
+      await queryClient.cancelQueries({ queryKey: boardPrefix });
       return { previous };
     },
     onError: (_error, _variables, context) => {
