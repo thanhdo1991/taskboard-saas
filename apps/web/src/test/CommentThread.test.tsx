@@ -239,6 +239,22 @@ describe('CommentThread (FR-33)', () => {
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
+  it('5c. restores trigger focus when the actions menu closes via Escape', async () => {
+    const user = userEvent.setup();
+    mockCommentServer(makeComments());
+    renderWithProviders(<CommentThread taskId={TASK_ID} canComment />, { role: 'MEMBER' });
+
+    const trigger = await screen.findByTestId(`comment-actions-${OWN_ID}`);
+    await user.click(trigger);
+    expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
   it('6. blocks Save with inline error for whitespace-only and 5,001-character drafts', async () => {
     const user = userEvent.setup();
     mockCommentServer(makeComments());

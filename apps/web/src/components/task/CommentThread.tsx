@@ -281,7 +281,14 @@ export function CommentThread({ taskId, canComment }: CommentThreadProps): JSX.E
       <Menu
         anchorEl={menuState?.anchor ?? null}
         open={Boolean(menuState)}
-        onClose={() => setMenuState(null)}
+        onClose={() => {
+          // `disableRestoreFocus` stops MUI from clobbering the inline editor's focus on Edit,
+          // so Escape / click-away on the menu itself must restore trigger focus explicitly.
+          // Edit and Delete MenuItem clicks call setMenuState(null) directly (not onClose).
+          const id = menuState?.commentId;
+          setMenuState(null);
+          if (id) restoreTriggerFocus(id);
+        }}
         disableRestoreFocus
       >
         {menuCanEdit ? (
