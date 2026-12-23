@@ -8,7 +8,7 @@ import {
   MenuItem,
   TextField,
 } from '@mui/material';
-import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { COMMENT_MAX, commentBodySchema, relativeTime, type CommentDto } from '@ttb/shared';
 import { isApiError } from '@/api/client';
@@ -49,6 +49,21 @@ export function CommentThread({ taskId, canComment }: CommentThreadProps): JSX.E
   } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const triggerRefs = useRef(new Map<string, HTMLButtonElement>());
+  const editorRef = useRef<HTMLInputElement | null>(null);
+
+  // MUI <Menu> closes on Edit, and its focus restoration can race with `autoFocus` on the
+  // inline textarea in real browsers (leaving focus on the "Comment actions" trigger so Esc
+  // bubbles up to the TaskDrawer). `disableRestoreFocus` on <Menu> removes the competing
+  // restoration; this deferred focus guarantees the editor owns focus once the menu closes.
+  useEffect(() => {
+    if (!editingId) return;
+    if (typeof requestAnimationFrame !== 'function') {
+      editorRef.current?.focus();
+      return;
+    }
+    const frame = requestAnimationFrame(() => editorRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [editingId]);
 
   const restoreTriggerFocus = (commentId: string): void => {
     const focus = (): void => {
@@ -200,6 +215,7 @@ export function CommentThread({ taskId, canComment }: CommentThreadProps): JSX.E
                       fullWidth
                       size="small"
                       autoFocus
+                      inputRef={editorRef}
                       value={draft}
                       onChange={(event) => {
                         setDraft(event.target.value);
@@ -266,6 +282,7 @@ export function CommentThread({ taskId, canComment }: CommentThreadProps): JSX.E
         anchorEl={menuState?.anchor ?? null}
         open={Boolean(menuState)}
         onClose={() => setMenuState(null)}
+        disableRestoreFocus
       >
         {menuCanEdit ? (
           <MenuItem

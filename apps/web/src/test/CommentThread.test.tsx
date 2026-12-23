@@ -211,6 +211,34 @@ describe('CommentThread (FR-33)', () => {
     expect(screen.getByTestId('task-drawer-close')).toBeInTheDocument();
   });
 
+  it('5b. focuses the inline editor after Menu close so Esc cancels only the editor', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    mockCommentServer(makeComments());
+
+    renderWithProviders(
+      <TaskDrawer taskId={TASK_ID} projectId={PROJECT_ID} onClose={onClose} />,
+      { role: 'MEMBER' },
+    );
+
+    const trigger = await screen.findByTestId(`comment-actions-${OWN_ID}`);
+    await user.click(trigger);
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+
+    const input = await screen.findByTestId(`comment-edit-input-${OWN_ID}`);
+    // The Menu must not restore focus to its anchor; the editor textarea owns focus.
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(document.activeElement).toBe(input);
+
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByTestId(`comment-edit-input-${OWN_ID}`)).not.toBeInTheDocument(),
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('task-drawer-close')).toBeInTheDocument();
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
   it('6. blocks Save with inline error for whitespace-only and 5,001-character drafts', async () => {
     const user = userEvent.setup();
     mockCommentServer(makeComments());
