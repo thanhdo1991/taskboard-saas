@@ -116,10 +116,9 @@ test('a11y: S10 comment actions menu and inline comment editor', async ({
   await expectFocusWithin(page, '[role="menu"]');
   await expectNoSeriousViolations(page, 'S10 Comment actions menu');
 
-  // `disableRestoreFocus` on <Menu> avoids racing with the editor's autoFocus, so Esc on the
-  // menu closes it cleanly (focus restoration on menu-only Escape is a separate known issue).
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(trigger).toBeFocused();
 
   await trigger.click();
   await page.getByRole('menuitem', { name: 'Edit' }).click();

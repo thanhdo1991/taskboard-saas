@@ -120,10 +120,29 @@ test('FR-33: comment edit/delete, card badge sync and role enforcement', async (
   );
   await expect(card.getByText('1 comment')).toBeVisible();
 
-  // Edit -> new body, "(edited)" marker, board badge stays 1.
+  // Focus/Esc regression (real Chromium): after "Comment actions" -> Edit the inline editor owns
+  // focus, and Esc cancels ONLY the editor (trigger regains focus, ?task= stays, S10 stays open).
   await actions.first().click();
   await page.getByRole('menuitem', { name: 'Edit' }).click();
   const editor = page.getByTestId(`comment-edit-input-${commentId}`);
+  await expect(editor).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (testId) => document.activeElement?.getAttribute('data-testid') === testId,
+        `comment-edit-input-${commentId}`,
+      ),
+    )
+    .toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
+  await expect(actions.first()).toBeFocused();
+  expect(page.url()).toContain(`?task=${task.id}`);
+  await expect(page.getByTestId('task-title-field')).toBeVisible();
+
+  // Edit -> new body, "(edited)" marker, board badge stays 1.
+  await actions.first().click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
   await expect(editor).toBeVisible();
   await editor.fill('Edited comment text');
   await page.getByTestId(`comment-save-${commentId}`).click();
