@@ -1,4 +1,5 @@
 import type {
+  ActivityDto,
   BoardDto,
   CommentDto,
   LabelDto,
@@ -141,5 +142,31 @@ export const commentsFixture: CommentDto[] = [
     author: { id: OTHER_USER_ID, displayName: 'Linh Tran', avatarColor: 'teal' },
     createdAt: '2025-01-06T10:00:00.000Z',
     editedAt: null,
+    deletedAt: null,
+  },
+];
+
+export const activityFixture: ActivityDto[] = [
+  {
+    id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    verb: 'comment.created',
+    entityType: 'comment',
+    actor: { id: USER_ID, displayName: 'Ada Lovelace', avatarColor: 'violet' },
+    taskId: TASK_ID,
+    taskKey: 'GEN-12',
+    changes: null,
+    summary: null,
+    createdAt: '2025-01-06T11:00:00.000Z',
+  },
+  {
+    id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    verb: 'task.moved',
+    entityType: 'task',
+    actor: { id: OTHER_USER_ID, displayName: 'Linh Tran', avatarColor: 'teal' },
+    taskId: TASK_ID,
+    taskKey: 'GEN-12',
+    changes: { status: { from: 'TODO', to: 'IN_PROGRESS' } },
+    summary: null,
+    createdAt: '2025-01-06T10:30:00.000Z',
   },
 ];

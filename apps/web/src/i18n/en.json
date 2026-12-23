@@ -364,7 +364,16 @@
       "viewerDisabled": "Viewers cannot post comments.",
       "author": "{{name}} commented {{time}}",
       "loadError": "We couldn't load the comments.",
-      "loadMore": "Load more comments"
+      "loadMore": "Load more comments",
+      "edited": "(edited)",
+      "actionsLabel": "Comment actions",
+      "editLabel": "Edit comment",
+      "editedSaving": "Saving…",
+      "deletedPlaceholder": "Comment deleted",
+      "invalidBody": "Enter a comment between 1 and 5,000 characters.",
+      "saveError": "Couldn't save your edit. Your text is kept — try again.",
+      "deleteTitle": "Delete this comment?",
+      "deleteBody": "A 'Comment deleted' placeholder will remain."
     },
     "deleteTask": {
       "title": "Delete this task?",

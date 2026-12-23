@@ -28,3 +28,9 @@ export function createQueryClient(): QueryClient {
 
 /** The application-wide client. Tests build their own via `renderWithProviders`. */
 export const queryClient = createQueryClient();
+
+/**
+ * Tags every board-affecting local mutation so FR-32 polling can skip a tick while any of
+ * them is in flight via `queryClient.isMutating({ mutationKey: BOARD_MUTATION_KEY })`.
+ */
+export const BOARD_MUTATION_KEY = ['board-mutation'] as const;
