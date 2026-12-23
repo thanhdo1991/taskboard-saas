@@ -1,0 +1,119 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * §5.6 — Tailwind preflight is disabled (see tailwind.config.ts); MUI's <CssBaseline/> provides
+ * the reset. This file only adds the board-specific utilities the design system does not cover.
+ */
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+/* The board scrolls horizontally as a whole and vertically inside each column. */
+.board-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.board-scroll::-webkit-scrollbar {
+  height: 10px;
+}
+
+.board-scroll::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 999px;
+}
+
+.column-scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.column-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.column-scroll::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 999px;
+}
+
+/* Lifted card while a drag is in flight (the DragOverlay renders this state). */
+.card-dragging {
+  opacity: 0.9;
+  box-shadow:
+    0 12px 24px -6px rgb(15 23 42 / 0.25),
+    0 4px 8px -4px rgb(15 23 42 / 0.15);
+  cursor: grabbing;
+  transform: rotate(1deg);
+}
+
+/* Visible, 3:1 focus ring on every interactive element (§5.9). */
+.focus-ring:focus-visible,
+.ttb-focusable:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+/* Skip-to-content link: first in tab order, visible only when focused. */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 2000;
+  padding: 8px 16px;
+  background-color: #1d4ed8;
+  color: #ffffff;
+  border-radius: 0 0 6px 0;
+}
+
+.skip-link:focus {
+  left: 0;
+}
+
+/* Visually hidden but available to assistive technology (the two live regions). */
+.ttb-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+.ttb-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ttb-clamp-4 {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

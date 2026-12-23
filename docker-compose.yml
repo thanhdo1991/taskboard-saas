@@ -1,0 +1,24 @@
+services:
+  db:
+    image: postgres:16
+    container_name: ttb-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ttb
+      POSTGRES_PASSWORD: ttb
+      POSTGRES_DB: ttb
+      PGTZ: UTC
+      TZ: UTC
+    ports:
+      - '5432:5432'
+    volumes:
+      - ttb-pgdata:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ttb -d ttb']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  ttb-pgdata:
