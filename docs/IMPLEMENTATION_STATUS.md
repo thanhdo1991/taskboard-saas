@@ -153,6 +153,29 @@ In `apps/web/src/components/board/TaskCard.tsx`, stripped `aria-disabled` via
 `{...dragAttributes}` (preserving `role`, `tabIndex`, and `aria-describedby`); also gated
 `aria-roledescription` on `canMove` so read-only cards are not announced as draggable.
 
+## NFR-02 measurements (200-task seed, Chromium, 10 Mbps throttle)
+
+Measured on 2026-12-23 against the seeded `ttb` database (`General` = 90 tasks, 26/22/21/21
+across columns), API on :3001, web production build served by `vite preview` on :4173.
+CDP `Network.emulateNetworkConditions` at 10 Mbps (1,250,000 B/s), 10 hard reloads;
+API timings = 20 samples each on a warm localhost connection.
+
+| Metric | Target | Measured | Result |
+|---|---|---|---|
+| Board FCP p95 @10 Mbps (production build) | < 1500 ms | **392 ms** (median 84 ms) | PASS |
+| Board FCP p95 @10 Mbps (Vite dev server, cold first load) | < 1500 ms | 4880 ms cold / 256 ms warm | dev-only (cold Vite dep optimisation + HMR; not a production path) |
+| `GET /api/v1/projects/:id/board` p95 | < 300 ms | **38 ms** (median 27 ms) | PASS |
+| `PATCH /api/v1/tasks/:id` p95 | < 500 ms | **17 ms** (median 15 ms) | PASS |
+| `POST /api/v1/tasks/:id/move` p95 | < 500 ms | **18 ms** (median 16 ms) | PASS |
+| Optimistic UI (Alt+→ keydown → card appears in target column) | < 100 ms | **140 ms p95** (median 118 ms) | **MISS** — full-board React re-render of 90 cards; `TaskCard`/`BoardColumn` are not memoised |
+
+Notes: FCP samples on the production build were `392, 80, 84, 84, 80, 108, 72, 52, 108, 88` ms —
+the single 392 ms outlier is the first (cold browser/cache) load; subsequent loads are 52–108 ms.
+The optimistic-update miss is client-side render cost, not network latency (the TanStack Query
+cache is patched synchronously); memoising `TaskCard` with stable callbacks is the recommended fix.
+`vite.config.ts` gained a `preview.proxy` for `/api` so the production build can be measured/used
+against the API on one origin.
+
 ## File count
 
 **213 project files** (excluding `node_modules`, `dist`, `.vite-web`, and tool scratch dirs):
