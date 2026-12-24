@@ -4,8 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Avatar, initialsOf } from '@/components/common/Avatar';
 import { BoardSearchField } from '@/components/board/BoardSearchField';
+import { NotificationBell } from '@/components/notifications/NotificationBell';
+import { NotificationPanel } from '@/components/notifications/NotificationPanel';
 import { useAuth } from '@/contexts/AuthContext';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
+import { useUnreadCount } from '@/hooks/useNotifications';
 
 /** Breadcrumb section → i18n key. Anything unknown simply shows the workspace crumb alone. */
 function crumbKey(pathname: string): string | null {
@@ -22,8 +25,10 @@ export function TopBar(): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, signOut } = useAuth();
-  const { workspaceName, slug } = useWorkspace();
+  const { workspaceName, workspaceId, slug } = useWorkspace();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const { unreadCount } = useUnreadCount(workspaceId);
 
   const sectionKey = useMemo(() => crumbKey(location.pathname), [location.pathname]);
   const accountInitials = initialsOf(user?.displayName ?? '');
@@ -51,7 +56,12 @@ export function TopBar(): JSX.Element {
         <BoardSearchField />
       </div>
 
-      <div>
+      <div className="flex items-center gap-1">
+        <NotificationBell
+          unreadCount={unreadCount}
+          open={notificationsOpen}
+          onOpen={() => setNotificationsOpen(true)}
+        />
         <IconButton
           // Include the visible avatar initials in the accessible name so axe's
           // label-content-name-mismatch (WCAG 2.5.3) passes.
@@ -94,6 +104,10 @@ export function TopBar(): JSX.Element {
             {t('component.topBar.signOut')}
           </MenuItem>
         </Menu>
+        <NotificationPanel
+          open={notificationsOpen}
+          onClose={() => setNotificationsOpen(false)}
+        />
       </div>
     </header>
   );

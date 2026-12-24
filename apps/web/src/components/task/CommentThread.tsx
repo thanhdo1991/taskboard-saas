@@ -17,9 +17,12 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { ErrorPanel } from '@/components/common/ErrorPanel';
 import { useAuth } from '@/contexts/AuthContext';
 import { useComments, useDeleteComment, useEditComment } from '@/hooks/useComments';
+import { useMentionAutocomplete } from '@/hooks/useMentionAutocomplete';
 import { usePermissions } from '@/hooks/usePermissions';
 import { formatInstantInTimezone } from '@/lib/datetime';
 import { CommentComposer } from './CommentComposer';
+import { MentionPicker } from './MentionPicker';
+import { MentionText } from './MentionText';
 
 /**
  * T-33 — chronological thread with relative timestamps, an empty state and cursor pagination,
@@ -49,7 +52,10 @@ export function CommentThread({ taskId, canComment }: CommentThreadProps): JSX.E
   } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const triggerRefs = useRef(new Map<string, HTMLButtonElement>());
-  const editorRef = useRef<HTMLInputElement | null>(null);
+  const editorRef = useRef<HTMLTextAreaElement | null>(null);
+  // FR-25 — the inline editor gets the same mention picker as the composer. The P1 edit /
+  // delete / Esc / focus logic below is untouched; the picker only claims keys while it is open.
+  const mentions = useMentionAutocomplete({ value: draft, onChange: setDraft, inputRef: editorRef });
 
   // MUI <Menu> closes on Edit, and its focus restoration can race with `autoFocus` on the
   // inline textarea in real browsers (leaving focus on the "Comment actions" trigger so Esc
@@ -208,7 +214,7 @@ export function CommentThread({ taskId, canComment }: CommentThreadProps): JSX.E
                 </div>
 
                 {isEditing ? (
-                  <div className="mt-1 flex flex-col gap-2">
+                  <div className="relative mt-1 flex flex-col gap-2">
                     <TextField
                       multiline
                       minRows={2}
@@ -218,14 +224,22 @@ export function CommentThread({ taskId, canComment }: CommentThreadProps): JSX.E
                       inputRef={editorRef}
                       value={draft}
                       onChange={(event) => {
-                        setDraft(event.target.value);
+                        mentions.onValueChange(
+                          event.target.value,
+                          event.target.selectionStart ?? event.target.value.length,
+                        );
                         if (editError) setEditError(null);
+                      }}
+                      onSelect={(event) => {
+                        const element = event.target as HTMLTextAreaElement;
+                        mentions.onCaretMove(element.value, element.selectionStart ?? 0);
                       }}
                       error={Boolean(inlineMessage)}
                       helperText={
                         inlineMessage ?? `${draft.length} / ${COMMENT_MAX}`
                       }
                       onKeyDown={(event: ReactKeyboardEvent<HTMLDivElement>) => {
+                        if (mentions.onKeyDown(event)) return;
                         if (event.key === 'Escape') {
                           event.stopPropagation();
                           event.preventDefault();
@@ -235,8 +249,23 @@ export function CommentThread({ taskId, canComment }: CommentThreadProps): JSX.E
                       inputProps={{
                         'aria-label': t('component.comments.editLabel'),
                         'data-testid': `comment-edit-input-${comment.id}`,
+                        role: 'combobox',
+                        'aria-expanded': mentions.open,
+                        'aria-controls': mentions.open ? mentions.listboxId : undefined,
+                        'aria-activedescendant': mentions.activeOptionId,
+                        'aria-autocomplete': 'list',
                       }}
                     />
+                    {mentions.open ? (
+                      <MentionPicker
+                        id={mentions.listboxId}
+                        members={mentions.candidates}
+                        query={draft}
+                        activeIndex={mentions.activeIndex}
+                        onPick={mentions.pick}
+                        onActiveIndexChange={mentions.setActiveIndex}
+                      />
+                    ) : null}
                     <div className="flex items-center justify-between gap-2">
                       {editMutation.isPending ? (
                         <span className="inline-flex items-center gap-1 text-xs text-ink-subtle">
@@ -268,9 +297,7 @@ export function CommentThread({ taskId, canComment }: CommentThreadProps): JSX.E
                     </div>
                   </div>
                 ) : (
-                  <p className="m-0 whitespace-pre-wrap break-words text-md text-ink">
-                    {comment.body}
-                  </p>
+                  <MentionText body={comment.body} mentions={comment.mentions} />
                 )}
               </div>
             </li>

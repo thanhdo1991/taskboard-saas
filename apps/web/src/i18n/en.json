@@ -307,6 +307,27 @@
       "sent": "Verification email sent.",
       "tooMany": "Try again in {{minutes}} minutes."
     },
+    "notifications": {
+      "title": "Notifications",
+      "bell": "Notifications",
+      "bellWithCount": "Notifications — {{count}} unread",
+      "markAllRead": "Mark all as read",
+      "markRead": "Mark as read",
+      "empty": "You're all caught up",
+      "loadMore": "Load more",
+      "loadError": "We couldn't load your notifications.",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "someone": "Someone",
+      "unknownTask": "a task",
+      "unreadDot": "Unread",
+      "types": {
+        "ASSIGNED": "{{actor}} assigned you {{task}}",
+        "COMMENT_ON_MY_TASK": "{{actor}} commented on {{task}}",
+        "MENTIONED": "{{actor}} mentioned you on {{task}}",
+        "DUE_SOON": "{{task}} is due soon"
+      }
+    },
     "sideRail": {
       "projects": "Projects",
       "newProject": "New project",
@@ -423,7 +444,13 @@
       "invalidBody": "Enter a comment between 1 and 5,000 characters.",
       "saveError": "Couldn't save your edit. Your text is kept — try again.",
       "deleteTitle": "Delete this comment?",
-      "deleteBody": "A 'Comment deleted' placeholder will remain."
+      "deleteBody": "A 'Comment deleted' placeholder will remain.",
+      "mentionHint": "Type @ to mention a teammate",
+      "mentionNoResults": "No members found",
+      "mentionListLabel": "Workspace members",
+      "mentionOption": "{{name}}, {{role}}",
+      "mentionAnnounced_one": "{{count}} member available",
+      "mentionAnnounced_other": "{{count}} members available"
     },
     "activity": {
       "title": "Activity",
