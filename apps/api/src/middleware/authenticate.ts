@@ -11,6 +11,11 @@ import { SESSION_COOKIE } from '../plugins/security';
 const PUBLIC_ROUTES: Array<{ method: string; pattern: RegExp }> = [
   { method: 'POST', pattern: /^\/api\/v1\/auth\/signup$/ },
   { method: 'POST', pattern: /^\/api\/v1\/auth\/signin$/ },
+  // P2 (FR-22 / FR-23): token-authenticated, so there is no session yet. `email/resend`
+  // stays authenticated — it acts on the caller's own account.
+  { method: 'POST', pattern: /^\/api\/v1\/auth\/password\/forgot$/ },
+  { method: 'POST', pattern: /^\/api\/v1\/auth\/password\/reset$/ },
+  { method: 'POST', pattern: /^\/api\/v1\/auth\/email\/verify$/ },
   { method: 'GET', pattern: /^\/api\/v1\/health$/ },
   { method: 'GET', pattern: /^\/api\/v1\/invites\/[^/]+$/ },
 ];

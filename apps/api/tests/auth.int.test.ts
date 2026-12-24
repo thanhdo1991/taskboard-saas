@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { sha256Hex } from '../src/lib/crypto';
 import {
   API,
   TEST_PASSWORD,
@@ -205,6 +206,44 @@ describe('auth', () => {
     expect(response.statusCode).toBe(200);
     const token = user.client.json<{ data: { csrfToken: string } }>(response).data.csrfToken;
     expect(token).toBe(user.client.csrf);
+  });
+
+  // FR-23 (P2): `emailVerifiedAt` is part of `UserDto` and never gates anything (D5).
+  it('reports emailVerifiedAt as null on signup and non-null after verifying', async () => {
+    const client = ctx.client();
+    const signup = await client.post(`${API}/auth/signup`, {
+      email: 'verified@example.com',
+      password: TEST_PASSWORD,
+    });
+    expect(signup.statusCode).toBe(201);
+    const created = client.json<{
+      data: { user: { id: string; emailVerifiedAt: string | null } };
+    }>(signup).data.user;
+    expect(created.emailVerifiedAt).toBeNull();
+
+    const me = await client.get(`${API}/auth/me`);
+    expect(
+      client.json<{ data: { user: { emailVerifiedAt: string | null } } }>(me).data.user
+        .emailVerifiedAt,
+    ).toBeNull();
+
+    const raw = 'e'.repeat(43);
+    await ctx.prisma.emailToken.create({
+      data: {
+        userId: created.id,
+        purpose: 'EMAIL_VERIFICATION',
+        tokenHash: sha256Hex(raw),
+        expiresAt: new Date(Date.now() + 3600_000),
+      },
+    });
+    const verify = await ctx.client().post(`${API}/auth/email/verify`, { token: raw });
+    expect(verify.statusCode).toBe(200);
+
+    const after = await client.get(`${API}/auth/me`);
+    expect(
+      client.json<{ data: { user: { emailVerifiedAt: string | null } } }>(after).data.user
+        .emailVerifiedAt,
+    ).toEqual(expect.any(String));
   });
 
   it('boots a public health probe without a session', async () => {

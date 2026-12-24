@@ -6,13 +6,14 @@ import type {
   SignUpInput,
   UserDto,
 } from '@ttb/shared';
-import { toIsoUtc } from '@ttb/shared';
+import { EMAIL_VERIFICATION_TTL_H, PASSWORD_RESET_TTL_MIN, toIsoUtc } from '@ttb/shared';
 import type { PrismaClient, Session, User } from '@prisma/client';
 import { env, SESSION_IDLE_MS } from '../env';
 import { randomHex, randomToken, sha256Hex } from '../lib/crypto';
-import { ConflictError, RateLimitError, UnauthenticatedError } from '../lib/errors';
+import { AppError, ConflictError, RateLimitError, UnauthenticatedError } from '../lib/errors';
 import { hashPassword, needsRehash, verifyPassword } from '../lib/password';
 import { withTransaction, type Tx } from '../lib/transaction';
+import { consumeToken, issueToken } from './emailTokenService';
 import { rateLimitService, secondsUntil } from './rateLimitService';
 
 export interface SessionMeta {
@@ -53,6 +54,14 @@ export function loginAccountKey(email: string): string {
 
 export function authIpKey(ip: string): string {
   return `auth:ip:${ip}`;
+}
+
+/**
+ * FR-22 — forgot-password counter key. The email is hashed so the table holds no PII, and the
+ * counter is incremented for **unknown** addresses too (the limit never leaks existence).
+ */
+export function resetAccountKey(email: string): string {
+  return `reset:acct:${sha256Hex(email.toLowerCase())}`;
 }
 
 /**
@@ -123,7 +132,14 @@ export async function signUp(
   prisma: PrismaClient,
   input: SignUpInput,
   meta: SessionMeta = {},
-): Promise<{ user: User; session: Session; rawToken: string; csrfToken: string }> {
+): Promise<{
+  user: User;
+  session: Session;
+  rawToken: string;
+  csrfToken: string;
+  /** FR-23 — handed to the route, which sends the email after the transaction commits. */
+  verificationToken: string;
+}> {
   const email = input.email.toLowerCase();
 
   const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
@@ -140,7 +156,12 @@ export async function signUp(
           data: { email, passwordHash, displayName },
         });
         const bundle = await createSession(tx, user.id, meta);
-        return { user, ...bundle };
+        const issued = await issueToken(tx, {
+          userId: user.id,
+          purpose: 'EMAIL_VERIFICATION',
+          ttlMs: EMAIL_VERIFICATION_TTL_H * 3_600_000,
+        });
+        return { user, ...bundle, verificationToken: issued.rawToken };
       },
       { retryOn: [] },
     );
@@ -212,6 +233,108 @@ export async function signIn(
   };
 }
 
+/**
+ * FR-22 — issues a reset token for a known address. Returns `{ rawToken: null }` for an
+ * unknown one: the route answers the same 202 either way, so this value is never surfaced.
+ * The email is sent by the route **after** this returns, so a transport failure can neither
+ * roll back the token nor change the response.
+ */
+export async function requestPasswordReset(
+  prisma: PrismaClient,
+  params: { email: string },
+): Promise<{ rawToken: string | null }> {
+  const user = await prisma.user.findUnique({
+    where: { email: params.email.toLowerCase() },
+    select: { id: true },
+  });
+  if (!user) return { rawToken: null };
+
+  const issued = await withTransaction(prisma, (tx) =>
+    issueToken(tx, {
+      userId: user.id,
+      purpose: 'PASSWORD_RESET',
+      ttlMs: PASSWORD_RESET_TTL_MIN * 60_000,
+    }),
+  );
+
+  return { rawToken: issued.rawToken };
+}
+
+/**
+ * FR-22 — consumes the token, sets the new password and revokes **every** session of that
+ * user (D2). No cookie is set, no activity row is written, and neither the token nor the
+ * password is ever logged (NFR-07).
+ */
+export async function resetPassword(
+  prisma: PrismaClient,
+  params: { token: string; password: string },
+): Promise<void> {
+  await withTransaction(prisma, async (tx) => {
+    const consumed = await consumeToken(tx, {
+      tokenHash: sha256Hex(params.token),
+      purpose: 'PASSWORD_RESET',
+    });
+    if (!consumed.ok) throw new AppError('RESET_TOKEN_INVALID', 400);
+
+    // Hashing happens after the token check, so a policy failure rejected at the boundary
+    // never consumes the token.
+    const passwordHash = await hashPassword(params.password);
+    await tx.user.update({ where: { id: consumed.userId }, data: { passwordHash } });
+    await tx.session.updateMany({
+      where: { userId: consumed.userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  });
+}
+
+/**
+ * FR-23 — consumes a verification token and stamps `email_verified_at`. Idempotent for an
+ * already-verified account (the token is still consumed, so it can never be replayed).
+ */
+export async function verifyEmail(
+  prisma: PrismaClient,
+  params: { token: string },
+): Promise<UserDto> {
+  const updated = await withTransaction(prisma, async (tx) => {
+    const consumed = await consumeToken(tx, {
+      tokenHash: sha256Hex(params.token),
+      purpose: 'EMAIL_VERIFICATION',
+    });
+    if (!consumed.ok) throw new AppError('VERIFICATION_TOKEN_INVALID', 400);
+
+    const user = await tx.user.findUniqueOrThrow({ where: { id: consumed.userId } });
+    if (user.emailVerifiedAt !== null) return user;
+    return tx.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
+  });
+
+  return toUserDto(updated);
+}
+
+/**
+ * FR-23 — issues a fresh verification token for an unverified account. An already-verified
+ * account is a no-op (`{ sent: false }`) that still answers 202 and writes no token row.
+ */
+export async function resendVerificationEmail(
+  prisma: PrismaClient,
+  params: { userId: string },
+): Promise<{ sent: boolean; rawToken?: string; email?: string }> {
+  const user = await prisma.user.findUnique({
+    where: { id: params.userId },
+    select: { id: true, email: true, emailVerifiedAt: true },
+  });
+  if (!user || user.emailVerifiedAt !== null) return { sent: false };
+
+  const issued = await withTransaction(prisma, (tx) =>
+    issueToken(tx, {
+      userId: user.id,
+      purpose: 'EMAIL_VERIFICATION',
+      ttlMs: EMAIL_VERIFICATION_TTL_H * 3_600_000,
+    }),
+  );
+
+  return { sent: true, rawToken: issued.rawToken, email: user.email };
+}
+
 /** FR-02: server-side invalidation. The row is kept (revoked) for audit. */
 export async function signOut(prisma: PrismaClient, sessionId: string): Promise<void> {
   await prisma.session.updateMany({
@@ -249,9 +372,14 @@ export const authService = {
   signOut,
   getMe,
   updateProfile,
+  requestPasswordReset,
+  resetPassword,
+  verifyEmail,
+  resendVerificationEmail,
   buildSessionPayload,
   createSession,
   toUserDto,
   loginAccountKey,
   authIpKey,
+  resetAccountKey,
 };
