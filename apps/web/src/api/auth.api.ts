@@ -1,5 +1,7 @@
 import type {
   CsrfResponse,
+  EmailVerifyResponse,
+  ForgotPasswordResponse,
   SessionPayload,
   SignInInput,
   SignUpInput,
@@ -37,4 +39,40 @@ export function fetchCsrf(): Promise<CsrfResponse> {
 /** S14: display name, avatar colour, timezone. */
 export function updateProfile(input: UpdateProfileInput): Promise<{ user: UserDto }> {
   return apiFetch<{ user: UserDto }>('/auth/me', { method: 'PATCH', body: input });
+}
+
+/**
+ * FR-22: always answers 202 with the same body, whether or not the account exists — the
+ * response must never reveal whether an address is registered. `devResetUrl` is present only
+ * when the server runs with `EXPOSE_EMAIL_LINKS` on (dev/E2E).
+ */
+export function forgotPassword(email: string): Promise<ForgotPasswordResponse> {
+  return apiFetch<ForgotPasswordResponse>('/auth/password/forgot', {
+    method: 'POST',
+    body: { email },
+  });
+}
+
+/** FR-22: `RESET_TOKEN_INVALID` (400) for an unknown, used or expired token. */
+export function resetPassword(token: string, password: string): Promise<{ ok: true }> {
+  return apiFetch<{ ok: true }>('/auth/password/reset', {
+    method: 'POST',
+    body: { token, password },
+  });
+}
+
+/**
+ * FR-23: consumes the single-use token. `VERIFICATION_TOKEN_INVALID` (400) for an unknown,
+ * used or expired token; a fresh token for an already-verified account still answers 200.
+ */
+export function verifyEmail(token: string): Promise<EmailVerifyResponse> {
+  return apiFetch<EmailVerifyResponse>('/auth/email/verify', {
+    method: 'POST',
+    body: { token },
+  });
+}
+
+/** FR-23: 202 even when the account is already verified (no account-existence leak). */
+export function resendVerification(): Promise<{ ok: true }> {
+  return apiFetch<{ ok: true }>('/auth/email/resend', { method: 'POST' });
 }

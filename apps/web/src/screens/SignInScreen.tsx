@@ -63,6 +63,12 @@ export function SignInScreen(): JSX.Element {
         <h1 className="m-0 text-xxl font-bold text-ink">{t('screen.signIn.title')}</h1>
         <p className="mb-5 mt-1 text-md text-ink-muted">{t('screen.signIn.subtitle')}</p>
 
+        {searchParams.get('reset') === '1' ? (
+          <Alert severity="success" className="mb-3" role="status">
+            {t('screen.signIn.resetSuccess')}
+          </Alert>
+        ) : null}
+
         {formError ? (
           <Alert severity="error" className="mb-3" role="alert">
             {formError}
@@ -96,7 +102,13 @@ export function SignInScreen(): JSX.Element {
           </Button>
         </form>
 
-        <p className="mb-0 mt-4 text-sm text-ink-muted">
+        <p className="mb-0 mt-3 text-sm">
+          <Link to="/forgot-password" className="text-brand-dark focus-ring">
+            {t('screen.signIn.forgotPassword')}
+          </Link>
+        </p>
+
+        <p className="mb-0 mt-2 text-sm text-ink-muted">
           {t('screen.signIn.noAccount')}{' '}
           <Link to="/signup" className="text-brand-dark focus-ring">
             {t('screen.signIn.goToSignUp')}

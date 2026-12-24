@@ -10,13 +10,16 @@ import { useAuth } from '@/contexts/AuthContext';
 import { resolveHomePath } from '@/lib/navigation';
 import { AcceptInviteScreen } from '@/screens/AcceptInviteScreen';
 import { BoardScreen } from '@/screens/BoardScreen';
+import { ForgotPasswordScreen } from '@/screens/ForgotPasswordScreen';
 import { MembersScreen } from '@/screens/MembersScreen';
 import { NotFoundScreen } from '@/screens/NotFoundScreen';
 import { ProfileScreen } from '@/screens/ProfileScreen';
 import { ProjectListScreen } from '@/screens/ProjectListScreen';
+import { ResetPasswordScreen } from '@/screens/ResetPasswordScreen';
 import { SearchScreen } from '@/screens/SearchScreen';
 import { SignInScreen } from '@/screens/SignInScreen';
 import { SignUpScreen } from '@/screens/SignUpScreen';
+import { VerifyEmailScreen } from '@/screens/VerifyEmailScreen';
 import { WorkspaceGeneralScreen } from '@/screens/WorkspaceGeneralScreen';
 import { WorkspaceOnboardingScreen } from '@/screens/WorkspaceOnboardingScreen';
 
@@ -47,7 +50,25 @@ export const routes: RouteObject[] = [
       </RequireAnonymous>
     ),
   },
+  {
+    path: '/forgot-password',
+    element: (
+      <RequireAnonymous>
+        <ForgotPasswordScreen />
+      </RequireAnonymous>
+    ),
+  },
+  {
+    path: '/reset-password',
+    element: (
+      <RequireAnonymous>
+        <ResetPasswordScreen />
+      </RequireAnonymous>
+    ),
+  },
   { path: '/invites/:token', element: <AcceptInviteScreen /> },
+  // FR-23: public on purpose — the link may be opened on another device with no session.
+  { path: '/verify-email', element: <VerifyEmailScreen /> },
   {
     path: '/onboarding/workspace',
     element: (

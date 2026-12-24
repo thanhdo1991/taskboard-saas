@@ -1,10 +1,12 @@
 import type {
   ActivityDto,
+  AttachmentDto,
   BoardDto,
   CommentDto,
   LabelDto,
   MemberDto,
   MembershipDto,
+  NotificationDto,
   SessionPayload,
   TaskDto,
   UserDto,
@@ -181,5 +183,48 @@ export const activityFixture: ActivityDto[] = [
     changes: { status: { from: 'TODO', to: 'IN_PROGRESS' } },
     summary: null,
     createdAt: '2025-01-06T10:30:00.000Z',
+  },
+];
+
+/** FR-24 — one row per notification type, newest first (the API's `createdAt DESC` order). */
+export const notificationsFixture: NotificationDto[] = [
+  {
+    id: 'e1111111-1111-4111-8111-111111111111',
+    type: 'MENTIONED',
+    actor: { id: OTHER_USER_ID, displayName: 'Linh Tran', avatarColor: 'teal' },
+    taskId: TASK_ID,
+    taskKey: 'GEN-12',
+    taskTitle: 'Fix login redirect',
+    projectId: PROJECT_ID,
+    projectName: 'General',
+    commentId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    readAt: null,
+    createdAt: '2025-01-06T12:00:00.000Z',
+  },
+  {
+    id: 'e2222222-2222-4222-8222-222222222222',
+    type: 'ASSIGNED',
+    actor: { id: OTHER_USER_ID, displayName: 'Linh Tran', avatarColor: 'teal' },
+    taskId: SECOND_TASK_ID,
+    taskKey: 'GEN-13',
+    taskTitle: 'Write the release notes',
+    projectId: PROJECT_ID,
+    projectName: 'General',
+    commentId: null,
+    readAt: '2025-01-05T12:00:00.000Z',
+    createdAt: '2025-01-05T11:00:00.000Z',
+  },
+];
+
+/** FR-27 — attachments of `TASK_ID`, newest first. */
+export const attachmentsFixture: AttachmentDto[] = [
+  {
+    id: 'f1111111-1111-4111-8111-111111111111',
+    taskId: TASK_ID,
+    fileName: 'screenshot.png',
+    mimeType: 'image/png',
+    sizeBytes: 20_480,
+    uploadedBy: { id: OTHER_USER_ID, displayName: 'Linh Tran', avatarColor: 'teal' },
+    createdAt: '2025-01-06T12:30:00.000Z',
   },
 ];

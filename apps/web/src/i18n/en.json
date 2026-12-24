@@ -122,6 +122,11 @@
     "RETENTION_EXPIRED": "This task is past its 30-day retention window.",
     "CONFIRMATION_MISMATCH": "The confirmation text does not match.",
     "QUERY_TOO_SHORT": "The search query is too short.",
+    "RESET_TOKEN_INVALID": "This reset link is invalid or has expired.",
+    "VERIFICATION_TOKEN_INVALID": "This verification link is invalid or has expired.",
+    "ATTACHMENT_TOO_LARGE": "That file is larger than 10 MB.",
+    "ATTACHMENT_TYPE_NOT_ALLOWED": "That file type is not allowed.",
+    "ATTACHMENT_LIMIT_REACHED": "A task can have at most 10 attachments.",
     "CONFLICT": "The request conflicts with the current state of the data.",
     "INTERNAL_ERROR": "Something went wrong on our side.",
     "NETWORK": "Network error. Check your connection and try again.",
@@ -138,7 +143,9 @@
       "noAccount": "New here?",
       "goToSignUp": "Create an account",
       "lockedDetail": "Try again in {{minutes}} minutes.",
-      "nextHint": "You will return to the page you were trying to open."
+      "nextHint": "You will return to the page you were trying to open.",
+      "forgotPassword": "Forgot password?",
+      "resetSuccess": "Password updated. Sign in with your new password."
     },
     "signUp": {
       "title": "Create your account",
@@ -152,6 +159,41 @@
       "pending": "Creating account…",
       "haveAccount": "Already have an account?",
       "goToSignIn": "Sign in"
+    },
+    "forgotPassword": {
+      "title": "Reset your password",
+      "subtitle": "Enter your email address and we will send you a reset link.",
+      "email": "Email",
+      "submit": "Send reset link",
+      "pending": "Sending…",
+      "sent": "If that address has an account, a reset link is on its way.",
+      "backToSignIn": "Back to sign in",
+      "devNote": "Development only — email transport is console. Use this link to continue.",
+      "copyLink": "Copy link",
+      "tooMany": "Too many reset requests. Try again in {{minutes}} minutes."
+    },
+    "resetPassword": {
+      "title": "Choose a new password",
+      "subtitle": "Pick a password you have not used before.",
+      "password": "New password",
+      "confirm": "Confirm password",
+      "submit": "Update password",
+      "pending": "Updating…",
+      "invalidTitle": "This reset link is no longer valid",
+      "invalidBody": "Reset links can only be used once and expire after 30 minutes.",
+      "requestNew": "Request a new reset link",
+      "mismatch": "The two passwords do not match.",
+      "tooMany": "Too many attempts. Try again in {{minutes}} minutes."
+    },
+    "verifyEmail": {
+      "title": "Email verified",
+      "success": "Your email address is confirmed.",
+      "invalidTitle": "This verification link is no longer valid",
+      "invalidBody": "Verification links expire after 24 hours or after they have been used once.",
+      "goToWorkspace": "Go to your workspace",
+      "signIn": "Sign in",
+      "resend": "Resend verification email",
+      "pending": "Verifying your email…"
     },
     "acceptInvite": {
       "title": "Workspace invite",
@@ -256,6 +298,14 @@
     "appShell": {
       "offline": "You are offline. Changes will not be saved.",
       "skip": "Skip to main content"
+    },
+    "verifyBanner": {
+      "message": "Verify your email — we sent a link to {{email}}.",
+      "resend": "Resend email",
+      "dismiss": "Dismiss",
+      "pending": "Sending…",
+      "sent": "Verification email sent.",
+      "tooMany": "Try again in {{minutes}} minutes."
     },
     "sideRail": {
       "projects": "Projects",
@@ -552,7 +602,14 @@
       "useBrowserTimezone": "Use browser timezone",
       "save": "Save profile",
       "saved": "Profile saved",
-      "signOut": "Sign out"
+      "signOut": "Sign out",
+      "email": "Email",
+      "emailVerified": "Verified",
+      "emailNotVerified": "Not verified",
+      "emailResend": "Resend verification email",
+      "emailResendPending": "Sending…",
+      "emailResendSent": "Verification email sent",
+      "emailResendTooMany": "Try again in {{minutes}} minutes"
     },
     "confirmDialog": {
       "cancel": "Cancel",

@@ -4,6 +4,7 @@ import { Outlet } from 'react-router-dom';
 import { LiveRegion } from '@/components/common/LiveRegion';
 import { SideRail } from './SideRail';
 import { TopBar } from './TopBar';
+import { VerifyEmailBanner } from './VerifyEmailBanner';
 
 /**
  * T-24 — the app shell: `<nav>` rail + header + `<main>` landmark, the skip link first in tab
@@ -34,6 +35,7 @@ export function AppShell(): JSX.Element {
       <SideRail />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
+        <VerifyEmailBanner />
         {offline ? (
           <div
             role="status"

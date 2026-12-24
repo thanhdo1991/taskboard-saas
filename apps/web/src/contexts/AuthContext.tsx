@@ -21,6 +21,7 @@ import {
   signUp as signUpRequest,
 } from '@/api/auth.api';
 import { isApiError, setUnauthorizedHandler } from '@/api/client';
+import { clearVerifyBannerDismissed } from '@/hooks/useVerification';
 
 /**
  * FR-02 / §5.3 — the session, backed by the `['me']` query.
@@ -110,6 +111,8 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
     } finally {
       queryClient.removeQueries();
       queryClient.setQueryData(ME_QUERY_KEY, null);
+      // FR-23: a dismissed verification banner comes back after a fresh sign-in.
+      clearVerifyBannerDismissed();
     }
   }, [queryClient]);
 

@@ -5,10 +5,12 @@ import {
   PROJECT_ID,
   TASK_ID,
   WORKSPACE_ID,
+  attachmentsFixture,
   boardFixture,
   commentsFixture,
   labelsFixture,
   membersFixture,
+  secondTaskFixture,
   sessionFixture,
   taskFixture,
   userFixture,
@@ -155,6 +157,95 @@ export const handlers = [
       { status: 201 },
     );
   }),
+
+  // --- FR-22 / FR-23 (account) ---
+
+  http.post(`${API}/auth/password/forgot`, () =>
+    HttpResponse.json({ data: { ok: true } }, { status: 202 }),
+  ),
+
+  http.post(`${API}/auth/password/reset`, () => HttpResponse.json({ data: { ok: true } })),
+
+  http.post(`${API}/auth/email/verify`, () =>
+    HttpResponse.json({
+      data: {
+        verified: true,
+        user: { ...userFixture, emailVerifiedAt: '2025-01-07T09:00:00.000Z' },
+      },
+    }),
+  ),
+
+  http.post(`${API}/auth/email/resend`, () =>
+    HttpResponse.json({ data: { ok: true } }, { status: 202 }),
+  ),
+
+  // --- FR-24 (notifications) ---
+
+  http.get(`${API}/workspaces/:workspaceId/notifications/unread-count`, () =>
+    HttpResponse.json({ data: { unreadCount: 0 } }),
+  ),
+
+  http.get(`${API}/workspaces/:workspaceId/notifications`, () =>
+    HttpResponse.json({ data: [], page: { nextCursor: null, limit: 20 } }),
+  ),
+
+  http.patch(`${API}/workspaces/:workspaceId/notifications/:notificationId/read`, () =>
+    HttpResponse.json(null, { status: 204 }),
+  ),
+
+  http.post(`${API}/workspaces/:workspaceId/notifications/read-all`, () =>
+    HttpResponse.json(null, { status: 204 }),
+  ),
+
+  // --- FR-28 (WIP limits) ---
+
+  http.get(`${API}/projects/:projectId/wip-limits`, () =>
+    HttpResponse.json({ data: { TODO: null, IN_PROGRESS: null, IN_REVIEW: null, DONE: null } }),
+  ),
+
+  http.put(`${API}/projects/:projectId/wip-limits`, async ({ request }) => {
+    const body = (await request.json()) as Partial<Record<string, number | null>>;
+    return HttpResponse.json({
+      data: { TODO: null, IN_PROGRESS: null, IN_REVIEW: null, DONE: null, ...body },
+    });
+  }),
+
+  // --- FR-27 (attachments) ---
+
+  http.get(`${API}/tasks/:taskId/attachments`, () =>
+    HttpResponse.json({ data: attachmentsFixture }),
+  ),
+
+  http.post(`${API}/tasks/:taskId/attachments`, () =>
+    HttpResponse.json(
+      { data: { attachment: attachmentsFixture[0], attachmentCount: attachmentsFixture.length } },
+      { status: 201 },
+    ),
+  ),
+
+  http.delete(`${API}/attachments/:attachmentId`, () =>
+    HttpResponse.json({ data: { attachmentCount: 0 } }),
+  ),
+
+  http.get(
+    `${API}/attachments/:attachmentId/download`,
+    () =>
+      new HttpResponse(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+        headers: {
+          'Content-Type': 'image/png',
+          'Content-Disposition': 'inline',
+        },
+      }),
+  ),
+
+  // --- FR-31 (cross-column task list page) ---
+
+  http.get(`${API}/projects/:projectId/tasks`, () =>
+    HttpResponse.json({
+      data: [taskFixture, secondTaskFixture],
+      page: { nextCursor: null, limit: 50, total: 2 },
+    }),
+  ),
 ];
 
 export const taskLookup = { TASK_ID };

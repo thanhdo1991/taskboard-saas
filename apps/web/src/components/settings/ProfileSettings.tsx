@@ -1,12 +1,13 @@
-import { Autocomplete, Button, TextField } from '@mui/material';
+import { Autocomplete, Button, Chip, TextField } from '@mui/material';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import type { PaletteColor, UpdateProfileInput, UserDto } from '@ttb/shared';
 import { PALETTE, THEME_TOKENS, updateProfileSchema } from '@ttb/shared';
 import { isApiError } from '@/api/client';
 import { Avatar } from '@/components/common/Avatar';
+import { useResendVerification } from '@/hooks/useVerification';
 
 /**
  * T-38 / FR-34 — display name, avatar colour, timezone and sign-out. The timezone matters:
@@ -140,6 +141,32 @@ export function ProfileSettings({
   const watchedColor = watch('avatarColor');
   const timezoneOptions = useMemo(() => getTimezoneOptions(user.timezone), [user.timezone]);
 
+  // FR-23 (AC8) — email status row. Verification never gates anything; this row only reports.
+  const verified = user.emailVerifiedAt !== null;
+  const resend = useResendVerification();
+  const [resendSent, setResendSent] = useState(false);
+  const [resendCooldownMinutes, setResendCooldownMinutes] = useState<number | null>(null);
+
+  const handleResend = (): void => {
+    setResendSent(false);
+    resend.mutate(undefined, {
+      onSuccess: (result) => {
+        if (result.sent) {
+          setResendSent(true);
+          setResendCooldownMinutes(null);
+          return;
+        }
+        setResendSent(false);
+        setResendCooldownMinutes(Math.max(1, Math.ceil((result.retryAfterSec ?? 60) / 60)));
+      },
+    });
+  };
+
+  const verifiedStyle = {
+    backgroundColor: THEME_TOKENS.palette[verified ? 'green' : 'amber'].tint,
+    color: THEME_TOKENS.palette[verified ? 'green' : 'amber'].strong,
+  };
+
   const submit = handleSubmit((values) => {
     const payload: UpdateProfileInput = {};
     if (values.displayName !== undefined && values.displayName !== user.displayName) {
@@ -172,6 +199,53 @@ export function ProfileSettings({
         helperText={errors.displayName?.message}
         {...register('displayName')}
       />
+
+      <div className="flex flex-col gap-1" data-testid="profile-email">
+        <span className="text-xs text-ink-subtle">{t('component.profileSettings.email')}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="break-all text-sm text-ink" data-testid="profile-email-address">
+            {user.email}
+          </span>
+          <Chip
+            size="small"
+            label={
+              verified
+                ? t('component.profileSettings.emailVerified')
+                : t('component.profileSettings.emailNotVerified')
+            }
+            style={verifiedStyle}
+            data-testid="profile-email-status"
+          />
+          {!verified ? (
+            <Button
+              type="button"
+              size="small"
+              variant="text"
+              onClick={handleResend}
+              disabled={resend.isPending || resendCooldownMinutes !== null}
+              data-testid="profile-email-resend"
+            >
+              {resend.isPending
+                ? t('component.profileSettings.emailResendPending')
+                : t('component.profileSettings.emailResend')}
+            </Button>
+          ) : null}
+        </div>
+        {resendSent ? (
+          <span role="status" className="text-xs text-state-success" data-testid="profile-email-resend-sent">
+            {t('component.profileSettings.emailResendSent')}
+          </span>
+        ) : null}
+        {resendCooldownMinutes !== null ? (
+          <span
+            role="status"
+            className="text-xs text-state-warning"
+            data-testid="profile-email-resend-too-many"
+          >
+            {t('component.profileSettings.emailResendTooMany', { minutes: resendCooldownMinutes })}
+          </span>
+        ) : null}
+      </div>
 
       <Controller
         control={control}
