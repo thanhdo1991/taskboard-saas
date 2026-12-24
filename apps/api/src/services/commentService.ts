@@ -7,11 +7,12 @@ import type {
   Role,
   UserSummary,
 } from '@ttb/shared';
-import { toIsoUtc } from '@ttb/shared';
+import { MENTIONS_PER_COMMENT, resolveMentions, toIsoUtc } from '@ttb/shared';
 import type { PrismaClient, Task } from '@prisma/client';
 import { ForbiddenError, NotFoundError } from '../lib/errors';
-import { withTransaction } from '../lib/transaction';
+import { withTransaction, type Tx } from '../lib/transaction';
 import { record } from './activityService';
+import { notify } from './notificationService';
 
 export const COMMENT_PAGE = 50;
 
@@ -27,6 +28,16 @@ function toUserSummary(user: {
   };
 }
 
+/** A `comment_mentions` row joined with the mentioned user (FR-25). */
+export interface MentionRow {
+  mentionedUserId: string;
+  user: { id: string; displayName: string; avatarColor: string };
+}
+
+/**
+ * FR-25: the single choke point for `CommentDto.mentions` — a soft-deleted comment always
+ * returns `[]`, whatever rows exist in `comment_mentions`.
+ */
 export function toCommentDto(comment: {
   id: string;
   body: string;
@@ -34,6 +45,7 @@ export function toCommentDto(comment: {
   editedAt: Date | null;
   deletedAt: Date | null;
   author: { id: string; displayName: string; avatarColor: string };
+  mentions?: MentionRow[];
 }): CommentDto {
   const deleted = comment.deletedAt !== null;
   return {
@@ -43,8 +55,7 @@ export function toCommentDto(comment: {
     createdAt: toIsoUtc(comment.createdAt),
     editedAt: comment.editedAt ? toIsoUtc(comment.editedAt) : null,
     deletedAt: deleted ? toIsoUtc(comment.deletedAt as Date) : null,
-    // FR-25: filled from `comment_mentions` in PT2-11; empty until then.
-    mentions: [],
+    mentions: deleted ? [] : (comment.mentions ?? []).map((mention) => toUserSummary(mention.user)),
   };
 }
 
@@ -53,6 +64,16 @@ export interface CommentPage {
   nextCursor: string | null;
   limit: number;
 }
+
+const AUTHOR_SELECT = { select: { id: true, displayName: true, avatarColor: true } } as const;
+const AUTHOR_INCLUDE = { author: AUTHOR_SELECT } as const;
+/** Ordered by `position` — `created_at` is identical for every row of one `createMany` (D20). */
+const MENTIONS_INCLUDE = {
+  mentions: {
+    include: { user: { select: { id: true, displayName: true, avatarColor: true } } },
+    orderBy: { position: 'asc' },
+  },
+} as const;
 
 /** FR-16: chronological, cursor-paginated on the comment id. */
 export async function list(
@@ -64,7 +85,7 @@ export async function list(
 
   const rows = await prisma.comment.findMany({
     where: { taskId },
-    include: { author: { select: { id: true, displayName: true, avatarColor: true } } },
+    include: { ...AUTHOR_INCLUDE, ...MENTIONS_INCLUDE },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     take: limit + 1,
     ...(options.cursor ? { cursor: { id: options.cursor }, skip: 1 } : {}),
@@ -81,9 +102,68 @@ export async function list(
   };
 }
 
+interface ResolvedMentions {
+  matches: Array<{ userId: string; displayName: string }>;
+  /** `userId → { id, displayName, avatarColor }` so the DTO needs no extra query. */
+  byId: Map<string, { id: string; displayName: string; avatarColor: string }>;
+}
+
 /**
- * FR-16: insert the comment, bump `tasks.comment_count` and write the activity row in one
- * transaction. **The body is never copied into `changes`** (NFR-07).
+ * FR-25 — resolves `@Display Name` against the workspace membership (never against a
+ * client-supplied id list) with the shared scanner. The actor is excluded, so a self-mention
+ * produces no row and a self-name can never shadow another member.
+ */
+async function resolveCommentMentions(
+  tx: Tx,
+  workspaceId: string,
+  body: string,
+  actorId: string,
+): Promise<ResolvedMentions> {
+  const members = await tx.membership.findMany({
+    where: { workspaceId },
+    select: { userId: true, user: { select: { displayName: true, avatarColor: true } } },
+  });
+
+  const matches = resolveMentions(
+    body,
+    members.map((member) => ({
+      userId: member.userId,
+      displayName: member.user.displayName,
+    })),
+    { limit: MENTIONS_PER_COMMENT, excludeUserId: actorId },
+  );
+
+  const byId = new Map(
+    members.map((member) => [
+      member.userId,
+      {
+        id: member.userId,
+        displayName: member.user.displayName,
+        avatarColor: member.user.avatarColor,
+      },
+    ]),
+  );
+
+  return { matches, byId };
+}
+
+function mentionRows(
+  matches: ResolvedMentions['matches'],
+  byId: ResolvedMentions['byId'],
+): MentionRow[] {
+  const rows: MentionRow[] = [];
+  for (const match of matches) {
+    const user = byId.get(match.userId);
+    if (!user) continue;
+    rows.push({ mentionedUserId: match.userId, user });
+  }
+  return rows;
+}
+
+/**
+ * FR-16: insert the comment, bump `tasks.comment_count`, resolve mentions, fan out the
+ * notifications and write the activity row in one transaction.
+ * **The body is never copied into `changes`** (NFR-07).
  */
 export async function create(
   prisma: PrismaClient,
@@ -99,7 +179,7 @@ export async function create(
         authorId: actorId,
         body,
       },
-      include: { author: { select: { id: true, displayName: true, avatarColor: true } } },
+      include: AUTHOR_INCLUDE,
     });
 
     const updated = await tx.task.update({
@@ -107,6 +187,46 @@ export async function create(
       data: { commentCount: { increment: 1 } },
       select: { commentCount: true },
     });
+
+    // FR-25: resolve mentions, persist them in first-appearance order, notify each mention.
+    const { matches, byId } = await resolveCommentMentions(tx, task.workspaceId, body, actorId);
+
+    if (matches.length > 0) {
+      await tx.commentMention.createMany({
+        data: matches.map((match, index) => ({
+          commentId: comment.id,
+          mentionedUserId: match.userId,
+          position: index,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    for (const match of matches) {
+      await notify(tx, {
+        workspaceId: task.workspaceId,
+        recipientUserId: match.userId,
+        actorUserId: actorId,
+        type: 'MENTIONED',
+        taskId: task.id,
+        commentId: comment.id,
+        projectId: task.projectId,
+      });
+    }
+
+    // FR-24 AC7 / D8: a mention supersedes COMMENT_ON_MY_TASK for the same recipient.
+    const mentionedIds = new Set(matches.map((match) => match.userId));
+    if (task.assigneeId && !mentionedIds.has(task.assigneeId)) {
+      await notify(tx, {
+        workspaceId: task.workspaceId,
+        recipientUserId: task.assigneeId,
+        actorUserId: actorId,
+        type: 'COMMENT_ON_MY_TASK',
+        taskId: task.id,
+        commentId: comment.id,
+        projectId: task.projectId,
+      });
+    }
 
     await record(tx, {
       workspaceId: task.workspaceId,
@@ -119,15 +239,20 @@ export async function create(
       changes: null,
     });
 
-    return { comment: toCommentDto(comment), commentCount: updated.commentCount };
+    return {
+      comment: toCommentDto({ ...comment, mentions: mentionRows(matches, byId) }),
+      commentCount: updated.commentCount,
+    };
   });
 }
-
-const AUTHOR_INCLUDE = { author: { select: { id: true, displayName: true, avatarColor: true } } } as const;
 
 /**
  * FR-33: author-only edit (even Owner/Admin cannot edit someone else's comment).
  * Conditional `updateMany` prevents editing a row deleted concurrently. No activity row.
+ *
+ * FR-25 (D11): the mention set is recomputed from the new body; **only newly added** users are
+ * notified, a set that stays identical notifies nobody, and a removed mention never retracts
+ * a notification that was already sent.
  */
 export async function update(
   prisma: PrismaClient,
@@ -148,9 +273,52 @@ export async function update(
     });
     if (updated.count === 0) throw new NotFoundError();
 
+    const existingRows = await tx.commentMention.findMany({
+      where: { commentId: existing.id },
+      select: { mentionedUserId: true, position: true },
+      orderBy: { position: 'asc' },
+    });
+    const existingIds = new Set(existingRows.map((row) => row.mentionedUserId));
+
+    const { matches } = await resolveCommentMentions(tx, task.workspaceId, body, actorId);
+    const added = matches.filter((match) => !existingIds.has(match.userId));
+
+    // The join rows are rewritten whenever the set **or** the first-appearance order changed,
+    // so an edit that reorders `@A @B` → `@B @A` reports the new order in the DTO (AC5).
+    // A body edit that leaves both untouched writes no mention row at all.
+    const unchanged =
+      existingRows.length === matches.length &&
+      existingRows.every((row, index) => row.mentionedUserId === matches[index]?.userId);
+
+    if (!unchanged) {
+      await tx.commentMention.deleteMany({ where: { commentId: existing.id } });
+      if (matches.length > 0) {
+        await tx.commentMention.createMany({
+          data: matches.map((match, index) => ({
+            commentId: existing.id,
+            mentionedUserId: match.userId,
+            position: index,
+          })),
+          skipDuplicates: true,
+        });
+      }
+    }
+
+    for (const match of added) {
+      await notify(tx, {
+        workspaceId: task.workspaceId,
+        recipientUserId: match.userId,
+        actorUserId: actorId,
+        type: 'MENTIONED',
+        taskId: task.id,
+        commentId: existing.id,
+        projectId: task.projectId,
+      });
+    }
+
     const fresh = await tx.comment.findUniqueOrThrow({
       where: { id: existing.id },
-      include: AUTHOR_INCLUDE,
+      include: { ...AUTHOR_INCLUDE, ...MENTIONS_INCLUDE },
     });
     return { comment: toCommentDto(fresh) };
   });
@@ -159,6 +327,7 @@ export async function update(
 /**
  * FR-33: soft delete by the author or an Owner/Admin, decrementing `commentCount` in the
  * same transaction. Deleted rows stay in place and never have their body serialized.
+ * FR-25: the DTO returns `mentions: []`; the mention rows stay and no notification is retracted.
  */
 export async function remove(
   prisma: PrismaClient,

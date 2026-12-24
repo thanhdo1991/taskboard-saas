@@ -36,6 +36,8 @@ interface Fixture {
   inviteId: string;
   targetUserId: string;
   labelCounter: number;
+  /** A notification addressed to the role under test — `PATCH …/:id/read` is caller-scoped. */
+  notificationId: string;
 }
 
 interface Case {
@@ -240,6 +242,31 @@ const CASES: Case[] = [
     url: (f) => `${API}/workspaces/${f.workspaceId}/search/tasks?q=subject`,
     allowed: ALL,
   },
+  // --- notifications (FR-24) — every role reads and marks only its own rows ---
+  {
+    name: 'GET /workspaces/:id/notifications',
+    method: 'GET',
+    url: (f) => `${API}/workspaces/${f.workspaceId}/notifications`,
+    allowed: ALL,
+  },
+  {
+    name: 'GET /workspaces/:id/notifications/unread-count',
+    method: 'GET',
+    url: (f) => `${API}/workspaces/${f.workspaceId}/notifications/unread-count`,
+    allowed: ALL,
+  },
+  {
+    name: 'PATCH /workspaces/:id/notifications/:notificationId/read',
+    method: 'PATCH',
+    url: (f) => `${API}/workspaces/${f.workspaceId}/notifications/${f.notificationId}/read`,
+    allowed: ALL,
+  },
+  {
+    name: 'POST /workspaces/:id/notifications/read-all',
+    method: 'POST',
+    url: (f) => `${API}/workspaces/${f.workspaceId}/notifications/read-all`,
+    allowed: ALL,
+  },
 ];
 
 describe('permission matrix', () => {
@@ -257,7 +284,7 @@ describe('permission matrix', () => {
   });
 
   /** A complete fixture: one workspace with all four roles, a project, a task, a label, an invite. */
-  async function buildFixture(): Promise<Fixture> {
+  async function buildFixture(role: MatrixRole = 'OWNER'): Promise<Fixture> {
     await truncateAll();
     counter += 1;
 
@@ -290,6 +317,25 @@ describe('permission matrix', () => {
     );
     const inviteId = owner.client.json<{ data: { invite: { id: string } } }>(inviteResponse).data.invite.id;
 
+    // FR-24: one unread notification addressed to the role under test, so that the
+    // caller-scoped `PATCH …/:id/read` row can succeed for every role.
+    const usersByRole: Record<MatrixRole, TestUser> = {
+      OWNER: owner,
+      ADMIN: admin,
+      MEMBER: member,
+      VIEWER: viewer,
+    };
+    const notification = await ctx.prisma.notification.create({
+      data: {
+        workspaceId: workspace.workspace.id,
+        userId: usersByRole[role].userId,
+        actorId: owner.userId,
+        type: 'ASSIGNED',
+        taskId: task.id,
+        projectId: workspace.project.id,
+      },
+    });
+
     return {
       owner,
       admin,
@@ -303,6 +349,7 @@ describe('permission matrix', () => {
       inviteId,
       targetUserId: viewer.userId,
       labelCounter: counter,
+      notificationId: notification.id,
     };
   }
 
@@ -321,7 +368,7 @@ describe('permission matrix', () => {
 
   it.each(CASES)('$name — allowed roles succeed', async (testCase) => {
     for (const role of ALL) {
-      const fixture = await buildFixture();
+      const fixture = await buildFixture(role);
       const user = clientFor(fixture, role);
       const body = testCase.body ? testCase.body(fixture) : undefined;
 

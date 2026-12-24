@@ -408,4 +408,202 @@ describe('comments', () => {
       expect(postAllowed).toBe(true);
     });
   });
+
+  describe('FR-25 mentions', () => {
+    interface MentionSummary {
+      id: string;
+      displayName: string;
+      avatarColor: string;
+    }
+
+    interface MentionedComment {
+      id: string;
+      body: string;
+      mentions: MentionSummary[];
+    }
+
+    /** Registers a member through the real invite flow, then gives them a spaced display name. */
+    async function memberNamed(email: string, displayName: string): Promise<TestUser> {
+      const user = await addMember(ctx, owner, workspace.workspace.id, email, 'MEMBER');
+      const renamed = await user.client.patch(`${API}/auth/me`, { displayName });
+      expect(renamed.statusCode, renamed.body).toBe(200);
+      return user;
+    }
+
+    async function postComment(user: TestUser, body: string): Promise<MentionedComment> {
+      const response = await user.client.post(`${API}/tasks/${taskId}/comments`, { body });
+      expect(response.statusCode, response.body).toBe(201);
+      return user.client.json<{ data: { comment: MentionedComment } }>(response).data.comment;
+    }
+
+    async function patchComment(
+      user: TestUser,
+      commentId: string,
+      body: string,
+    ): Promise<MentionedComment> {
+      const response = await user.client.patch(`${API}/tasks/${taskId}/comments/${commentId}`, {
+        body,
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      return user.client.json<{ data: { comment: MentionedComment } }>(response).data.comment;
+    }
+
+    function mentionNotifications(user: TestUser) {
+      return ctx.prisma.notification.count({ where: { userId: user.userId, type: 'MENTIONED' } });
+    }
+
+    it('resolves @Display Name in first-appearance order on create, list and in the database', async () => {
+      const mai = await memberNamed('mai@example.com', 'Mai Tran');
+      const bob = await memberNamed('bob@example.com', 'Bob Lee');
+
+      const created = await postComment(
+        owner,
+        'Ping @Bob Lee, then @Mai Tran, and @Bob Lee again.',
+      );
+      expect(created.mentions.map((mention) => mention.id)).toEqual([bob.userId, mai.userId]);
+      expect(created.mentions.map((mention) => mention.displayName)).toEqual([
+        'Bob Lee',
+        'Mai Tran',
+      ]);
+      expect(created.mentions[0]).toEqual({
+        id: bob.userId,
+        displayName: 'Bob Lee',
+        avatarColor: expect.any(String),
+      });
+
+      const list = await owner.client.get(`${API}/tasks/${taskId}/comments`);
+      expect(list.statusCode).toBe(200);
+      const rows = owner.client.json<{ data: MentionedComment[] }>(list).data;
+      expect(rows[0]!.mentions.map((mention) => mention.id)).toEqual([bob.userId, mai.userId]);
+
+      // `position` persists the first-appearance order (D20).
+      const stored = await ctx.prisma.commentMention.findMany({
+        where: { commentId: created.id },
+        orderBy: { position: 'asc' },
+      });
+      expect(stored.map((row) => row.mentionedUserId)).toEqual([bob.userId, mai.userId]);
+      expect(stored.map((row) => row.position)).toEqual([0, 1]);
+    });
+
+    it('is case-insensitive and never matches an @ inside a word', async () => {
+      const mai = await memberNamed('mai@example.com', 'Mai Tran');
+      await memberNamed('bob@example.com', 'Bob Lee');
+
+      const created = await postComment(owner, 'cc @mai tran and mail bob@Bob Lee.example');
+      expect(created.mentions.map((mention) => mention.id)).toEqual([mai.userId]);
+    });
+
+    it('resolves nothing for a name that is not a workspace member', async () => {
+      const stranger = await signUpUser(ctx, 'stranger@example.com', undefined, 'Stranger Danger');
+      const created = await postComment(owner, 'Hey @Stranger Danger, any thoughts?');
+
+      expect(created.mentions).toEqual([]);
+      expect(await ctx.prisma.commentMention.count({ where: { commentId: created.id } })).toBe(0);
+      expect(await mentionNotifications(stranger)).toBe(0);
+    });
+
+    it('ignores a self-mention', async () => {
+      const mai = await memberNamed('mai@example.com', 'Mai Tran');
+      const created = await postComment(mai, 'Note to @Mai Tran');
+
+      expect(created.mentions).toEqual([]);
+      expect(await mentionNotifications(mai)).toBe(0);
+    });
+
+    it('caps the mention set at 10 and keeps the first appearances', async () => {
+      // 11 members inserted directly: this test is about mention resolution, not the invite flow.
+      const userIds: string[] = [];
+      for (let index = 1; index <= 11; index += 1) {
+        const user = await ctx.prisma.user.create({
+          data: {
+            email: `cap${index}@example.com`,
+            passwordHash: 'not-a-real-hash',
+            displayName: `Cap ${String(index).padStart(2, '0')}`,
+          },
+        });
+        await ctx.prisma.membership.create({
+          data: { workspaceId: workspace.workspace.id, userId: user.id, role: 'MEMBER' },
+        });
+        userIds.push(user.id);
+      }
+
+      const body = userIds
+        .map((_, index) => `@Cap ${String(index + 1).padStart(2, '0')}`)
+        .join(' ');
+      const created = await postComment(owner, body);
+
+      expect(created.mentions).toHaveLength(10);
+      expect(created.mentions.map((mention) => mention.id)).toEqual(userIds.slice(0, 10));
+      expect(await ctx.prisma.commentMention.count({ where: { commentId: created.id } })).toBe(10);
+    });
+
+    it('reorders mentions to match the edited body', async () => {
+      const mai = await memberNamed('mai@example.com', 'Mai Tran');
+      const bob = await memberNamed('bob@example.com', 'Bob Lee');
+
+      const created = await postComment(owner, '@Mai Tran @Bob Lee');
+      expect(created.mentions.map((mention) => mention.id)).toEqual([mai.userId, bob.userId]);
+
+      const updated = await patchComment(owner, created.id, '@Bob Lee @Mai Tran');
+      expect(updated.mentions.map((mention) => mention.id)).toEqual([bob.userId, mai.userId]);
+
+      const stored = await ctx.prisma.commentMention.findMany({
+        where: { commentId: created.id },
+        orderBy: { position: 'asc' },
+      });
+      expect(stored.map((row) => row.mentionedUserId)).toEqual([bob.userId, mai.userId]);
+      expect(stored.map((row) => row.position)).toEqual([0, 1]);
+    });
+
+    it('notifies only newly added mentions on edit and nobody on an unchanged set', async () => {
+      const mai = await memberNamed('mai@example.com', 'Mai Tran');
+      const bob = await memberNamed('bob@example.com', 'Bob Lee');
+
+      const created = await postComment(owner, 'Heads up @Mai Tran');
+      expect(await mentionNotifications(mai)).toBe(1);
+      expect(await mentionNotifications(bob)).toBe(0);
+
+      // Same mention set, different wording → nobody is notified.
+      const unchanged = await patchComment(owner, created.id, 'Heads up @Mai Tran, wording only');
+      expect(unchanged.mentions.map((mention) => mention.id)).toEqual([mai.userId]);
+      expect(await mentionNotifications(mai)).toBe(1);
+      expect(await mentionNotifications(bob)).toBe(0);
+
+      // Adding Bob notifies only Bob.
+      const added = await patchComment(owner, created.id, 'Heads up @Mai Tran and @Bob Lee');
+      expect(added.mentions.map((mention) => mention.id)).toEqual([mai.userId, bob.userId]);
+      expect(await mentionNotifications(mai)).toBe(1);
+      expect(await mentionNotifications(bob)).toBe(1);
+
+      // Removing Mai retracts nothing; re-adding her notifies again.
+      const removed = await patchComment(owner, created.id, 'Heads up @Bob Lee');
+      expect(removed.mentions.map((mention) => mention.id)).toEqual([bob.userId]);
+      expect(await mentionNotifications(mai)).toBe(1);
+      expect(await mentionNotifications(bob)).toBe(1);
+
+      await patchComment(owner, created.id, 'Heads up @Bob Lee and @Mai Tran');
+      expect(await mentionNotifications(mai)).toBe(2);
+      expect(await mentionNotifications(bob)).toBe(1);
+    });
+
+    it('returns an empty mention list on a soft-deleted comment without retracting anything', async () => {
+      const mai = await memberNamed('mai@example.com', 'Mai Tran');
+      const created = await postComment(owner, 'Ping @Mai Tran');
+      expect(created.mentions).toHaveLength(1);
+
+      const removal = await owner.client.delete(`${API}/tasks/${taskId}/comments/${created.id}`);
+      expect(removal.statusCode).toBe(200);
+      const deleted = owner.client.json<{ data: { comment: MentionedComment } }>(removal).data
+        .comment;
+      expect(deleted.mentions).toEqual([]);
+
+      const list = await owner.client.get(`${API}/tasks/${taskId}/comments`);
+      const rows = owner.client.json<{ data: MentionedComment[] }>(list).data;
+      expect(rows[0]!.mentions).toEqual([]);
+
+      // The join rows survive and the notification is not retracted.
+      expect(await ctx.prisma.commentMention.count({ where: { commentId: created.id } })).toBe(1);
+      expect(await mentionNotifications(mai)).toBe(1);
+    });
+  });
 });

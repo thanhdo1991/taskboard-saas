@@ -22,6 +22,7 @@ import { GoneError, NotFoundError, UnprocessableError } from '../lib/errors';
 import { withTransaction, type Tx } from '../lib/transaction';
 import { record } from './activityService';
 import { replaceTaskLabels } from './labelService';
+import { notify } from './notificationService';
 import { assertNotArchived } from './projectService';
 
 /** Every task read goes through this include so the DTO shape is uniform. */
@@ -169,6 +170,19 @@ export async function create(prisma: PrismaClient, params: CreateTaskParams): Pr
         },
       });
 
+      // FR-24: `ASSIGNED` fan-out inside the same transaction (self-assignment is suppressed
+      // by `notify`), so a rolled-back create leaves no notification behind.
+      if (task.assigneeId) {
+        await notify(tx, {
+          workspaceId: project.workspaceId,
+          recipientUserId: task.assigneeId,
+          actorUserId: actorId,
+          type: 'ASSIGNED',
+          taskId: task.id,
+          projectId: project.id,
+        });
+      }
+
       if (input.labelIds && input.labelIds.length > 0) {
         await replaceTaskLabels(tx, {
           taskId: task.id,
@@ -247,6 +261,17 @@ export async function update(prisma: PrismaClient, params: UpdateTaskParams): Pr
         if (input.assigneeId) await assertAssignee(tx, project.workspaceId, input.assigneeId);
         changes.assigneeId = { from: current.assigneeId, to: input.assigneeId };
         data.assigneeId = input.assigneeId;
+        // FR-24: notify the new assignee only; unassigning creates nothing.
+        if (input.assigneeId) {
+          await notify(tx, {
+            workspaceId: project.workspaceId,
+            recipientUserId: input.assigneeId,
+            actorUserId: actorId,
+            type: 'ASSIGNED',
+            taskId: task.id,
+            projectId: project.id,
+          });
+        }
       }
       if (input.status !== undefined && input.status !== current.status) {
         changes.status = { from: current.status, to: input.status };

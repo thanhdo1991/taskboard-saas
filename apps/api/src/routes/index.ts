@@ -8,6 +8,7 @@ import commentsRoutes from './comments.routes';
 import invitesRoutes from './invites.routes';
 import labelsRoutes from './labels.routes';
 import membersRoutes from './members.routes';
+import notificationsRoutes from './notifications.routes';
 import projectsRoutes from './projects.routes';
 import searchRoutes from './search.routes';
 import tasksRoutes from './tasks.routes';
@@ -40,6 +41,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     await scope.register(labelsRoutes);
     await scope.register(commentsRoutes);
     await scope.register(activityRoutes);
+    await scope.register(notificationsRoutes);
     await scope.register(searchRoutes);
   });
 }

@@ -1,3 +1,4 @@
+import { NOTIFICATION_RETENTION_DAYS } from '@ttb/shared';
 import { PrismaClient } from '@prisma/client';
 import { env, RETENTION_MS } from '../env';
 import { rateLimitService } from '../services/rateLimitService';
@@ -8,6 +9,8 @@ export interface PurgeResult {
   labels: number;
   sessions: number;
   rateWindows: number;
+  /** FR-24 (PQ9): notifications older than 90 days. */
+  notifications: number;
 }
 
 /**
@@ -18,6 +21,7 @@ export interface PurgeResult {
  *   - hard-deletes comments/labels past retention
  *   - prunes expired/revoked sessions
  *   - prunes rate-limit windows older than one day
+ *   - FR-24 (PQ9): hard-deletes notifications older than 90 days
  *
  * Exposed as `npm run job:purge`; the deployment scheduler can also import it.
  */
@@ -40,12 +44,19 @@ export async function purgeSoftDeleted(
 
   const rateWindows = await rateLimitService.pruneWindows(prisma, oneDayAgo);
 
+  // FR-24 (PQ9): the notification centre keeps 90 days. Counts only - never a payload.
+  const ninetyDaysAgo = new Date(now.getTime() - NOTIFICATION_RETENTION_DAYS * 86_400_000);
+  const notifications = await prisma.notification.deleteMany({
+    where: { createdAt: { lt: ninetyDaysAgo } },
+  });
+
   return {
     tasks: tasks.count,
     comments: comments.count,
     labels: labels.count,
     sessions: sessions.count,
     rateWindows,
+    notifications: notifications.count,
   };
 }
 
@@ -55,7 +66,7 @@ async function run(): Promise<void> {
   try {
     const result = await purgeSoftDeleted(prisma);
     console.info(
-      `[purge] retention=${env.RETENTION_DAYS}d tasks=${result.tasks} comments=${result.comments} labels=${result.labels} sessions=${result.sessions} rateWindows=${result.rateWindows}`,
+      `[purge] retention=${env.RETENTION_DAYS}d tasks=${result.tasks} comments=${result.comments} labels=${result.labels} sessions=${result.sessions} rateWindows=${result.rateWindows} notifications=${result.notifications}`,
     );
   } finally {
     await prisma.$disconnect();
