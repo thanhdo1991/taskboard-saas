@@ -14,6 +14,20 @@ const CSRF_PROTECTED_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH']);
 
 /**
+ * FR-27 (D12): the **only** routes allowed to send a form body. A path-scoped allow-list, the
+ * same shape as `PUBLIC_ROUTES` in `authenticate.ts` - every other route still gets 415.
+ * CSRF is untouched: the upload route is authenticated, so `X-CSRF-Token` is still required.
+ */
+const MULTIPART_ROUTES: Array<{ method: string; pattern: RegExp }> = [
+  { method: 'POST', pattern: /^\/api\/v1\/tasks\/[0-9a-fA-F-]{36}\/attachments$/ },
+];
+
+export function isMultipartRoute(method: string, url: string): boolean {
+  const path = url.split('?')[0] ?? url;
+  return MULTIPART_ROUTES.some((route) => route.method === method && route.pattern.test(path));
+}
+
+/**
  * `@fastify/cookie`, `@fastify/cors` (credentials), `@fastify/helmet`.
  * Helmet's CSP is disabled: this is a JSON API, the SPA owns the document policy.
  */
@@ -86,6 +100,8 @@ export async function csrfGuard(req: FastifyRequest, _reply: FastifyReply): Prom
  */
 export async function requireJsonContentType(req: FastifyRequest, _reply: FastifyReply): Promise<void> {
   if (!BODY_METHODS.has(req.method)) return;
+  // FR-27: the single attachment-upload route is exempt; nothing else is.
+  if (isMultipartRoute(req.method, req.url)) return;
 
   const contentLength = Number(req.headers['content-length'] ?? 0);
   const hasBody = contentLength > 0 || req.headers['transfer-encoding'] !== undefined;

@@ -86,6 +86,7 @@ export const handlers = [
       createdAt: new Date().toISOString(),
       editedAt: null,
       deletedAt: null,
+      mentions: [],
     };
     return HttpResponse.json(
       { data: { comment, commentCount: taskFixture.commentCount + 1 } },
@@ -112,6 +113,7 @@ export const handlers = [
       createdAt: '2025-01-06T10:00:00.000Z',
       editedAt: null,
       deletedAt: null,
+      mentions: [],
     };
     return HttpResponse.json({
       data: {

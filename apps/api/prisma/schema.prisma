@@ -60,6 +60,12 @@ model User {
   createdTasks  Task[]        @relation("TaskCreator")
   updatedTasks  Task[]        @relation("TaskUpdater")
   assignedTasks Task[]        @relation("TaskAssignee")
+  // P2 back-relations (additive, no column change).
+  emailTokens   EmailToken[]
+  notifications Notification[]  @relation("NotificationRecipient")
+  notifiedBy    Notification[]  @relation("NotificationActor")
+  mentions      CommentMention[] @relation("MentionedUser")
+  attachments   TaskAttachment[] @relation("AttachmentUploader")
 
   @@map("users")
 }
@@ -98,6 +104,7 @@ model Workspace {
   invites     Invite[]
   projects    Project[]
   labels      Label[]
+  notifications Notification[]
 
   @@map("workspaces")
 }
@@ -162,6 +169,7 @@ model Project {
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   tasks     Task[]
+  wipLimits ProjectWipLimit[]
 
   @@unique([workspaceId, keyPrefix], map: "projects_ws_prefix_uq")
   @@index([workspaceId, archivedAt], map: "projects_ws_archived_idx")
@@ -193,8 +201,10 @@ model Task {
   assignee  User?       @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   createdBy User        @relation("TaskCreator", fields: [createdById], references: [id])
   updatedBy User?       @relation("TaskUpdater", fields: [updatedById], references: [id])
-  labels    TaskLabel[]
-  comments  Comment[]
+  labels        TaskLabel[]
+  comments      Comment[]
+  notifications Notification[]
+  attachments   TaskAttachment[]
 
   @@unique([projectId, keyNumber], map: "tasks_project_key_uq")
   @@map("tasks")
@@ -243,8 +253,9 @@ model Comment {
   editedAt    DateTime? @map("edited_at") @db.Timestamptz(6)
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
 
-  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  author User @relation(fields: [authorId], references: [id])
+  task     Task             @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author   User             @relation(fields: [authorId], references: [id])
+  mentions CommentMention[]
 
   @@index([taskId, createdAt], map: "comments_task_idx")
   @@map("comments")
@@ -277,4 +288,91 @@ model RateLimitCounter {
   @@id([key, windowStart])
   @@index([windowStart], map: "rate_limit_window_idx")
   @@map("rate_limit_counters")
+}
+
+// ---------------------------------------------------------------------------
+// P2 (ARCHITECTURE-P2 §2.1) — one migration: 0002_p2_account_notifications_attachments
+// ---------------------------------------------------------------------------
+
+model EmailToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  purpose   String
+  tokenHash String    @unique(map: "email_tokens_token_uq") @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, createdAt(sort: Desc)], map: "email_tokens_user_purpose_idx")
+  @@map("email_tokens")
+}
+
+model Notification {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  actorId     String?   @map("actor_id") @db.Uuid
+  type        String
+  taskId      String?   @map("task_id") @db.Uuid
+  commentId   String?   @map("comment_id") @db.Uuid
+  projectId   String?   @map("project_id") @db.Uuid
+  dedupeKey   String?   @map("dedupe_key")
+  readAt      DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor     User?     @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  task      Task?     @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  @@index([userId, readAt, createdAt(sort: Desc)], map: "notifications_user_unread_idx")
+  @@index([userId, createdAt(sort: Desc)], map: "notifications_user_created_idx")
+  @@index([workspaceId], map: "notifications_ws_idx")
+  @@map("notifications")
+}
+
+model CommentMention {
+  commentId       String   @map("comment_id") @db.Uuid
+  mentionedUserId String   @map("mentioned_user_id") @db.Uuid
+  position        Int      @default(0)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  comment Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user    User    @relation("MentionedUser", fields: [mentionedUserId], references: [id])
+
+  @@id([commentId, mentionedUserId])
+  @@index([mentionedUserId], map: "comment_mentions_user_idx")
+  @@map("comment_mentions")
+}
+
+model TaskAttachment {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId       String    @map("task_id") @db.Uuid
+  workspaceId  String    @map("workspace_id") @db.Uuid
+  uploadedById String    @map("uploaded_by_id") @db.Uuid
+  fileName     String    @map("file_name")
+  mimeType     String    @map("mime_type")
+  sizeBytes    Int       @map("size_bytes")
+  storageKey   String    @unique(map: "task_attachments_storage_key_uq") @map("storage_key")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  task       Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  uploadedBy User @relation("AttachmentUploader", fields: [uploadedById], references: [id])
+
+  @@index([taskId, createdAt], map: "task_attachments_task_idx")
+  @@map("task_attachments")
+}
+
+model ProjectWipLimit {
+  projectId String     @map("project_id") @db.Uuid
+  status    TaskStatus
+  limit     Int
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, status])
+  @@map("project_wip_limits")
 }

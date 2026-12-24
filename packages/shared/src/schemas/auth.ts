@@ -57,6 +57,24 @@ export const updateProfileSchema = z
   .refine((value) => Object.keys(value).length > 0, { message: 'Nothing to update' });
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 
+// ---------------------------------------------------------------------------
+// P2 — FR-22 / FR-23 (ARCHITECTURE-P2 §3.5). Reuses `emailSchema` / `passwordSchema`.
+// ---------------------------------------------------------------------------
+
+export const forgotPasswordSchema = z.object({ email: emailSchema });
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+
+export const resetPasswordSchema = z.object({
+  token: z.string().trim().min(16, 'Invalid reset link').max(256),
+  password: passwordSchema,
+});
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+export const verifyEmailSchema = z.object({
+  token: z.string().trim().min(16, 'Invalid verification link').max(256),
+});
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
+
 export type PasswordStrength = 0 | 1 | 2 | 3 | 4;
 
 /** Cheap, local-only strength hint (0–4) for the sign-up form. Never a server-side gate. */

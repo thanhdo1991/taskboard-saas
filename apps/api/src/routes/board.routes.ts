@@ -1,5 +1,6 @@
 import { boardFiltersSchema, listColumnQuerySchema } from '@ttb/shared';
 import type { FastifyInstance } from 'fastify';
+import { ValidationError } from '../lib/errors';
 import { parseWith, queryOf, timezoneOf } from '../lib/validate';
 import { requireAuth, requireProject, withProject } from '../middleware/guards';
 import * as boardService from '../services/boardService';
@@ -34,6 +35,12 @@ export default async function boardRoutes(app: FastifyInstance): Promise<void> {
       where: { id: auth.userId },
       select: { timezone: true },
     });
+
+    // `status` became optional in `listColumnQuerySchema` for the P2 list view; until the
+    // list branch lands (PT2-21) a missing status is still the P0 400 VALIDATION_FAILED.
+    if (!query.status) {
+      throw new ValidationError({ issues: [{ path: 'status', message: 'Required' }] });
+    }
 
     const page = await boardService.listColumnPage(app.prisma, {
       projectId: project.id,

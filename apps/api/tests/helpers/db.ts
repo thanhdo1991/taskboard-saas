@@ -9,6 +9,11 @@ import { PrismaClient } from '@prisma/client';
  */
 
 const TABLES = [
+  'notifications',
+  'comment_mentions',
+  'task_attachments',
+  'project_wip_limits',
+  'email_tokens',
   'activity_logs',
   'task_labels',
   'comments',
@@ -63,25 +68,30 @@ function stripComments(sql: string): string {
     .join('\n');
 }
 
+/** Applied in order; both are idempotent thanks to the "already exists" guard below. */
+const MIGRATIONS = ['0001_init', '0002_p2_account_notifications_attachments'];
+
 /**
- * Applies `prisma/migrations/0001_init/migration.sql` statement by statement.
- * `$executeRawUnsafe` cannot take a multi-statement script, so the file is split on `;`
- * (the migration contains no `;` inside string literals) and every statement is idempotent
+ * Applies every migration file statement by statement.
+ * `$executeRawUnsafe` cannot take a multi-statement script, so each file is split on `;`
+ * (the migrations contain no `;` inside string literals) and every statement is idempotent
  * thanks to the "already exists" guard.
  */
 export async function runMigrations(client: PrismaClient = getTestPrisma()): Promise<void> {
-  const file = resolve(__dirname, '..', '..', 'prisma', 'migrations', '0001_init', 'migration.sql');
-  const raw = readFileSync(file, 'utf8');
-  const statements = stripComments(raw)
-    .split(';')
-    .map((statement) => statement.trim())
-    .filter((statement) => statement.length > 0);
+  for (const dir of MIGRATIONS) {
+    const file = resolve(__dirname, '..', '..', 'prisma', 'migrations', dir, 'migration.sql');
+    const raw = readFileSync(file, 'utf8');
+    const statements = stripComments(raw)
+      .split(';')
+      .map((statement) => statement.trim())
+      .filter((statement) => statement.length > 0);
 
-  for (const statement of statements) {
-    try {
-      await client.$executeRawUnsafe(statement);
-    } catch (error) {
-      if (!isAlreadyExistsError(error)) throw error;
+    for (const statement of statements) {
+      try {
+        await client.$executeRawUnsafe(statement);
+      } catch (error) {
+        if (!isAlreadyExistsError(error)) throw error;
+      }
     }
   }
 }

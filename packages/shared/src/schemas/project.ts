@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { PALETTE } from '../constants/enums';
-import { PROJECT_DESC_MAX, PROJECT_NAME_MAX } from '../constants/limits';
+import {
+  PROJECT_DESC_MAX,
+  PROJECT_NAME_MAX,
+  WIP_LIMIT_MAX,
+  WIP_LIMIT_MIN,
+} from '../constants/limits';
 
 export const projectNameSchema = z
   .string()
@@ -38,3 +43,25 @@ export const projectListQuerySchema = z.object({
     .transform((value) => value === true || value === 'true' || value === '1'),
 });
 export type ProjectListQuery = z.infer<typeof projectListQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// FR-28 — WIP limits (ARCHITECTURE-P2 §3.5). `null` clears the limit; omitting a status
+// leaves it untouched. A soft limit: nothing is ever rejected because of it.
+// ---------------------------------------------------------------------------
+
+const wipLimitValue = z
+  .number({ invalid_type_error: 'Enter a whole number' })
+  .int('Enter a whole number')
+  .min(WIP_LIMIT_MIN, `Enter a number between ${WIP_LIMIT_MIN} and ${WIP_LIMIT_MAX}`)
+  .max(WIP_LIMIT_MAX, `Enter a number between ${WIP_LIMIT_MIN} and ${WIP_LIMIT_MAX}`)
+  .nullable();
+
+export const wipLimitsSchema = z
+  .object({
+    TODO: wipLimitValue.optional(),
+    IN_PROGRESS: wipLimitValue.optional(),
+    IN_REVIEW: wipLimitValue.optional(),
+    DONE: wipLimitValue.optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, { message: 'Nothing to update' });
+export type WipLimitsInput = z.infer<typeof wipLimitsSchema>;

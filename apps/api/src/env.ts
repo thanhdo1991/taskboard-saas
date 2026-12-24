@@ -53,9 +53,22 @@ export const envSchema = z.object({
   LOGIN_FAIL_WINDOW_MIN: z.coerce.number().int().min(1).default(15),
   RETENTION_DAYS: z.coerce.number().int().min(1).default(30),
   EMAIL_TRANSPORT: z.enum(['console', 'smtp', 'none']).default('console'),
+  // --- P2 (ARCHITECTURE-P2 §5.7) ---
+  /** FR-22/FR-23 dev link surfacing. Resolved below: unset ⇒ NODE_ENV !== 'production'. */
+  EXPOSE_EMAIL_LINKS: z.enum(['true', 'false']).optional(),
+  /** FR-27 attachment blobs. `resolve(__dirname,'..','var','uploads')` from src/ and dist/. */
+  UPLOADS_DIR: z.string().min(1).default(resolve(__dirname, '..', 'var', 'uploads')),
+  /** FR-22 — the only env-overridable new limit (E2E runs from one IP). */
+  RATE_LIMIT_RESET_IP_PER_15MIN: z.coerce.number().int().min(1).default(10),
 });
 
 export type Env = z.infer<typeof envSchema>;
+
+/** `EXPOSE_EMAIL_LINKS` resolved once: unset means "on everywhere except production" (D1). */
+function resolveExposeEmailLinks(data: Env): boolean {
+  if (data.EXPOSE_EMAIL_LINKS === undefined) return data.NODE_ENV !== 'production';
+  return data.EXPOSE_EMAIL_LINKS === 'true';
+}
 
 function parseEnv(): Env {
   loadDotEnvFile();
@@ -67,10 +80,23 @@ function parseEnv(): Env {
     // Fail fast and readably — never boot with a silent `undefined` (§7.5).
     throw new Error(`Invalid environment configuration:\n${issues}`);
   }
+  // D1: exposing reset/verification links in a production response is a takeover vector.
+  if (parsed.data.NODE_ENV === 'production' && resolveExposeEmailLinks(parsed.data)) {
+    throw new Error(
+      'Invalid environment configuration:\n' +
+        '  - EXPOSE_EMAIL_LINKS: must be false in production ' +
+        '(it would return password-reset and verification links in API responses)',
+    );
+  }
   return parsed.data;
 }
 
 export const env: Env = parseEnv();
+
+/** Resolved flag — read from the Fastify instance (`app.ttbConfig`) inside request handlers. */
+export const EXPOSE_EMAIL_LINKS: boolean = resolveExposeEmailLinks(env);
+/** Absolute root of the local attachment storage (FR-27). */
+export const UPLOADS_DIR: string = env.UPLOADS_DIR;
 
 export const isTest = env.NODE_ENV === 'test';
 export const isProduction = env.NODE_ENV === 'production';

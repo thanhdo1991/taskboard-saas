@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOARD_PAGE_MAX, LABELS_PER_TASK, TITLE_MAX } from '../constants/limits';
+import { wipLimitsSchema } from './project';
 import {
   boardFiltersSchema,
   createTaskSchema,
@@ -137,7 +138,62 @@ describe('listColumnQuerySchema', () => {
     ).toBe(false);
   });
 
-  it('requires a status', () => {
-    expect(listColumnQuerySchema.safeParse({}).success).toBe(false);
+  it('accepts an absent status so the same endpoint serves the cross-column list', () => {
+    const parsed = listColumnQuerySchema.parse({});
+    expect(parsed.status).toBeUndefined();
+    expect(parsed.sort).toBeUndefined();
+    expect(parsed.dir).toBeUndefined();
+  });
+
+  it('accepts the sort and dir whitelists and rejects anything else', () => {
+    for (const sort of ['board', 'due', 'priority', 'title', 'key']) {
+      expect(listColumnQuerySchema.safeParse({ sort }).success).toBe(true);
+    }
+    expect(listColumnQuerySchema.safeParse({ sort: 'bogus' }).success).toBe(false);
+    expect(listColumnQuerySchema.parse({ sort: 'due', dir: 'desc' })).toMatchObject({
+      sort: 'due',
+      dir: 'desc',
+    });
+    expect(listColumnQuerySchema.safeParse({ dir: 'ascending' }).success).toBe(false);
+    expect(listColumnQuerySchema.parse({ sort: '', dir: '' })).toMatchObject({
+      sort: undefined,
+      dir: undefined,
+    });
+  });
+
+  it('accepts a 512-character keyset cursor and rejects 513', () => {
+    expect(listColumnQuerySchema.safeParse({ cursor: 'x'.repeat(512) }).success).toBe(true);
+    expect(listColumnQuerySchema.safeParse({ cursor: 'x'.repeat(513) }).success).toBe(false);
+  });
+});
+
+describe('wipLimitsSchema', () => {
+  it('accepts a subset of statuses with numbers or null', () => {
+    expect(wipLimitsSchema.parse({ IN_PROGRESS: 5 })).toEqual({ IN_PROGRESS: 5 });
+    expect(wipLimitsSchema.parse({ TODO: null, DONE: 999 })).toEqual({ TODO: null, DONE: 999 });
+    expect(wipLimitsSchema.parse({ IN_REVIEW: 1 })).toEqual({ IN_REVIEW: 1 });
+  });
+
+  it('rejects 0, -1, 1.5, 1000 and non-numbers with a readable message', () => {
+    const expected: Array<[unknown, string]> = [
+      [0, 'Enter a number between 1 and 999'],
+      [-1, 'Enter a number between 1 and 999'],
+      [1000, 'Enter a number between 1 and 999'],
+      [1.5, 'Enter a whole number'],
+      ['5', 'Enter a whole number'],
+    ];
+    for (const [value, message] of expected) {
+      const result = wipLimitsSchema.safeParse({ TODO: value });
+      expect(result.success, `value ${String(value)}`).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0]?.message, `value ${String(value)}`).toBe(message);
+      }
+    }
+  });
+
+  it('rejects an empty body', () => {
+    const result = wipLimitsSchema.safeParse({});
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.issues[0]?.message).toBe('Nothing to update');
   });
 });

@@ -43,6 +43,8 @@ export function toCommentDto(comment: {
     createdAt: toIsoUtc(comment.createdAt),
     editedAt: comment.editedAt ? toIsoUtc(comment.editedAt) : null,
     deletedAt: deleted ? toIsoUtc(comment.deletedAt as Date) : null,
+    // FR-25: filled from `comment_mentions` in PT2-11; empty until then.
+    mentions: [],
   };
 }
 

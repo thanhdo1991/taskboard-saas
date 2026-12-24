@@ -93,6 +93,12 @@ function makeRandom(seed: number): () => number {
 }
 
 async function truncateEverything(prisma: PrismaClient): Promise<void> {
+  // P2 tables first — they reference the tables below.
+  await prisma.notification.deleteMany();
+  await prisma.commentMention.deleteMany();
+  await prisma.taskAttachment.deleteMany();
+  await prisma.projectWipLimit.deleteMany();
+  await prisma.emailToken.deleteMany();
   await prisma.activityLog.deleteMany();
   await prisma.taskLabel.deleteMany();
   await prisma.comment.deleteMany();
@@ -125,6 +131,8 @@ async function main(): Promise<void> {
           displayName: seedUser.displayName,
           avatarColor: seedUser.avatarColor || DEFAULT_AVATAR_COLOR,
           timezone: seedUser.timezone,
+          // D4: seeded accounts are trusted, so the verification banner never shows in QA/E2E.
+          emailVerifiedAt: new Date(),
         },
         select: { id: true },
       });
@@ -222,6 +230,18 @@ async function main(): Promise<void> {
           updatedById: owner.id,
         },
       });
+
+      // FR-28: WIP limits on the General project so QA and the NFR-02 re-measurement exercise
+      // the chip (the seed puts ~22 tasks in IN_PROGRESS and ~21 in IN_REVIEW, so both render
+      // "over"). TODO/DONE get no row — no limit means no chip.
+      if (spec.name === 'General') {
+        await prisma.projectWipLimit.createMany({
+          data: [
+            { projectId: project.id, status: 'IN_PROGRESS', limit: 5 },
+            { projectId: project.id, status: 'IN_REVIEW', limit: 5 },
+          ],
+        });
+      }
 
       // One rank chain per (project, status) — the board only ever compares within a column.
       const lastRank = new Map<TaskStatus, string | null>();
@@ -334,7 +354,7 @@ async function main(): Promise<void> {
     });
 
     console.info(
-      `[seed] users=${USERS.length} workspaces=2 projects=${projectSpecs.length} tasks=${created} labels=${labels.length} comments=40 invites=2`,
+      `[seed] users=${USERS.length} workspaces=2 projects=${projectSpecs.length} tasks=${created} labels=${labels.length} comments=40 invites=2 notifications=0 attachments=0 wipLimits=2`,
     );
   } finally {
     await prisma.$disconnect();

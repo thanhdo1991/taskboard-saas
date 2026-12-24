@@ -58,6 +58,33 @@ export const PALETTE = Object.freeze([
 ] as const);
 export type PaletteColor = (typeof PALETTE)[number];
 
+/** FR-22 / FR-23 — `email_tokens.purpose`. Kept as text + CHECK so it extends without a migration (D3). */
+export const EMAIL_TOKEN_PURPOSES = Object.freeze([
+  'PASSWORD_RESET',
+  'EMAIL_VERIFICATION',
+] as const);
+export type EmailTokenPurpose = (typeof EMAIL_TOKEN_PURPOSES)[number];
+
+/** FR-24 — `notifications.type`. Kept as text + CHECK (D3). */
+export const NOTIFICATION_TYPES = Object.freeze([
+  'ASSIGNED',
+  'COMMENT_ON_MY_TASK',
+  'MENTIONED',
+  'DUE_SOON',
+] as const);
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+/** FR-29: `?group=` values. Absent/unrecognised = no grouping. */
+export const BOARD_GROUP_VALUES = Object.freeze(['assignee', 'priority'] as const);
+export type BoardGroup = (typeof BOARD_GROUP_VALUES)[number];
+
+/** FR-31: `?sort=` values. `board` is the default and means "column order, then rank". */
+export const TASK_SORTS = Object.freeze(['board', 'due', 'priority', 'title', 'key'] as const);
+export type TaskSort = (typeof TASK_SORTS)[number];
+
+export const SORT_DIRS = Object.freeze(['asc', 'desc'] as const);
+export type SortDir = (typeof SORT_DIRS)[number];
+
 /** Fixed activity verb list (§7.6). Stored as text so P1 can add verbs without a migration. */
 export const ACTIVITY_VERBS = Object.freeze([
   'workspace.created',
@@ -78,6 +105,9 @@ export const ACTIVITY_VERBS = Object.freeze([
   'task.deleted',
   'task.restored',
   'comment.created',
+  // FR-27 — appended; the order of the list above is untouched.
+  'attachment.added',
+  'attachment.removed',
 ] as const);
 export type ActivityVerb = (typeof ACTIVITY_VERBS)[number];
 
@@ -88,6 +118,8 @@ export const ACTIVITY_ENTITY_TYPES = Object.freeze([
   'invite',
   'workspace',
   'comment',
+  // FR-27 — appended.
+  'attachment',
 ] as const);
 export type ActivityEntityType = (typeof ACTIVITY_ENTITY_TYPES)[number];
 

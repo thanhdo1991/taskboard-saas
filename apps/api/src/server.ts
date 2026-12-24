@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import multipart from '@fastify/multipart';
+import { ATTACHMENT_MAX_BYTES } from '@ttb/shared';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
-import { env } from './env';
+import { EXPOSE_EMAIL_LINKS, env } from './env';
 import errorHandlerPlugin from './plugins/errorHandler';
 import prismaPlugin from './plugins/prisma';
 import requestContextPlugin from './plugins/requestContext';
@@ -12,6 +14,11 @@ export interface BuildServerOptions {
   logger?: boolean;
   /** Inject a Prisma client (tests that count queries). The plugin owns it when omitted. */
   prisma?: import('@prisma/client').PrismaClient;
+  /**
+   * FR-22/FR-23 dev link surfacing. Defaults to the resolved `EXPOSE_EMAIL_LINKS` env value;
+   * tests pass `false` to assert the 202 body is byte-identical without a `devResetUrl` (D1).
+   */
+  exposeEmailLinks?: boolean;
 }
 
 /**
@@ -26,6 +33,7 @@ export interface BuildServerOptions {
  */
 export async function buildServer(options: BuildServerOptions = {}): Promise<FastifyInstance> {
   const enableLogger = options.logger ?? env.NODE_ENV !== 'test';
+  const exposeEmailLinks = options.exposeEmailLinks ?? EXPOSE_EMAIL_LINKS;
 
   const loggerOptions = {
     level: env.LOG_LEVEL,
@@ -39,6 +47,8 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         '*.password_hash',
         '*.token',
         '*.csrfToken',
+        '*.devResetUrl',
+        'req.query.token',
       ],
       censor: '[redacted]',
     },
@@ -64,10 +74,18 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     trustProxy: true,
   });
 
+  app.decorate('ttbConfig', { exposeEmailLinks });
+
   await app.register(prismaPlugin, options.prisma ? { client: options.prisma } : {});
   await app.register(requestContextPlugin);
   await app.register(errorHandlerPlugin);
   await app.register(securityPlugin);
+
+  // FR-27: the multipart parser is registered once, app-wide. `fastify-plugin` breaks
+  // encapsulation, so the real gate is the path-scoped hook in `plugins/security.ts` (D12).
+  await app.register(multipart, {
+    limits: { fileSize: ATTACHMENT_MAX_BYTES, files: 1, parts: 2 },
+  });
 
   await app.register(
     async (api) => {

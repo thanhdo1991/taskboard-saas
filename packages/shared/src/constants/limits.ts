@@ -38,3 +38,33 @@ export const DEFAULT_TIMEZONE = 'UTC';
 export const TASK_KEY_REGEX = /^[A-Z][A-Z0-9]{1,4}-[1-9][0-9]*$/;
 /** Slug shape produced by `slugify()`: lowercase, digits and dashes. */
 export const WORKSPACE_SLUG_REGEX = /^[a-z0-9][a-z0-9-]{1,62}$/;
+
+// ---------------------------------------------------------------------------
+// P2 (FR-22 … FR-28) — ARCHITECTURE-P2 §3.1
+// ---------------------------------------------------------------------------
+
+// FR-22 / FR-23 — account recovery & verification
+export const PASSWORD_RESET_TTL_MIN = 30;
+export const EMAIL_VERIFICATION_TTL_H = 24;
+export const RESET_ACCOUNT_LIMIT_PER_HOUR = 3; // per submitted email (known or unknown)
+export const VERIFY_RESEND_PER_HOUR = 3; // per user
+
+// FR-24 — notification centre
+export const NOTIFICATION_PAGE_DEFAULT = 20;
+export const NOTIFICATION_PAGE_MAX = 50;
+export const NOTIFICATION_RETENTION_DAYS = 90;
+export const NOTIFICATION_POLL_INTERVAL_MS = 30_000;
+export const DUE_SOON_LOOKAHEAD_DAYS = 1;
+export const DUE_SOON_MAX_PER_CALL = 50;
+
+// FR-25 — mentions
+export const MENTIONS_PER_COMMENT = 10;
+
+// FR-27 — attachments
+export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+export const ATTACHMENTS_PER_TASK = 10;
+export const ATTACHMENT_FILE_NAME_MAX = 255;
+
+// FR-28 — WIP limits
+export const WIP_LIMIT_MIN = 1;
+export const WIP_LIMIT_MAX = 999;

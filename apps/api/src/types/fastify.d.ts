@@ -19,6 +19,8 @@ export interface MembershipContext {
 declare module 'fastify' {
   interface FastifyInstance {
     prisma: PrismaClient;
+    /** Resolved once in `buildServer` - the flag is never re-read from `env` per request (D1). */
+    ttbConfig: { exposeEmailLinks: boolean };
   }
 
   interface FastifyRequest {

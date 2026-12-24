@@ -101,6 +101,8 @@ export async function getBoard(prisma: PrismaClient, params: BoardParams): Promi
       count,
       tasks: tasks.map(mapTask),
       nextCursor: count > tasks.length && lastTask ? lastTask.rank : null,
+      // FR-28: filled by the WIP-limit lookup in PT2-20; no limits exist until then.
+      wipLimit: null,
     });
   }
 

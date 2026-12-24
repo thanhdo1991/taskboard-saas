@@ -29,6 +29,8 @@ export const userFixture: UserDto = {
   timezone: 'UTC',
   createdAt: '2025-01-01T09:00:00.000Z',
   lastSeenAt: '2025-01-02T09:00:00.000Z',
+  // FR-23 (P2): the fixture user is verified, so the verification banner never shows by default.
+  emailVerifiedAt: '2025-01-01T09:00:00.000Z',
 };
 
 export const acmeMembership: MembershipDto = {
@@ -121,6 +123,7 @@ export const boardFixture: BoardDto = {
       count: 1,
       tasks: [secondTaskFixture],
       nextCursor: null,
+      wipLimit: null,
     },
     {
       status: 'IN_PROGRESS',
@@ -129,9 +132,18 @@ export const boardFixture: BoardDto = {
       count: 1,
       tasks: [taskFixture],
       nextCursor: null,
+      wipLimit: null,
     },
-    { status: 'IN_REVIEW', name: 'In Review', order: 2, count: 0, tasks: [], nextCursor: null },
-    { status: 'DONE', name: 'Done', order: 3, count: 0, tasks: [], nextCursor: null },
+    {
+      status: 'IN_REVIEW',
+      name: 'In Review',
+      order: 2,
+      count: 0,
+      tasks: [],
+      nextCursor: null,
+      wipLimit: null,
+    },
+    { status: 'DONE', name: 'Done', order: 3, count: 0, tasks: [], nextCursor: null, wipLimit: null },
   ],
 };
 
@@ -143,6 +155,7 @@ export const commentsFixture: CommentDto[] = [
     createdAt: '2025-01-06T10:00:00.000Z',
     editedAt: null,
     deletedAt: null,
+    mentions: [],
   },
 ];
 

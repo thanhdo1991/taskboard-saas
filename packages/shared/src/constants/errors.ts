@@ -32,6 +32,12 @@ export const ERROR_CODES = Object.freeze([
   'QUERY_TOO_SHORT',
   'CONFLICT',
   'INTERNAL_ERROR',
+  // P2 (ARCHITECTURE-P2 §3.3) — appended at the end.
+  'RESET_TOKEN_INVALID',
+  'VERIFICATION_TOKEN_INVALID',
+  'ATTACHMENT_TOO_LARGE',
+  'ATTACHMENT_TYPE_NOT_ALLOWED',
+  'ATTACHMENT_LIMIT_REACHED',
 ] as const);
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -65,6 +71,11 @@ export const DEFAULT_ERROR_MESSAGES: Readonly<Record<ErrorCode, string>> = Objec
   QUERY_TOO_SHORT: 'The search query is too short.',
   CONFLICT: 'The request conflicts with the current state of the data.',
   INTERNAL_ERROR: 'Something went wrong on our side.',
+  RESET_TOKEN_INVALID: 'This reset link is invalid or has expired.',
+  VERIFICATION_TOKEN_INVALID: 'This verification link is invalid or has expired.',
+  ATTACHMENT_TOO_LARGE: 'That file is larger than the 10 MB limit.',
+  ATTACHMENT_TYPE_NOT_ALLOWED: 'That file type is not allowed.',
+  ATTACHMENT_LIMIT_REACHED: 'A task can have at most 10 attachments.',
 });
 
 export function defaultErrorMessage(code: ErrorCode): string {

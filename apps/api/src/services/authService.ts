@@ -41,6 +41,8 @@ export function toUserDto(user: User): UserDto {
     timezone: user.timezone,
     createdAt: toIsoUtc(user.createdAt),
     lastSeenAt: user.lastSeenAt ? toIsoUtc(user.lastSeenAt) : null,
+    // FR-23 — null until the address is verified; never gates an action.
+    emailVerifiedAt: user.emailVerifiedAt ? toIsoUtc(user.emailVerifiedAt) : null,
   };
 }
 

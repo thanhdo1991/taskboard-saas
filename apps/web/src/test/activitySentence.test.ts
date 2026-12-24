@@ -65,8 +65,11 @@ const REALISTIC_CHANGES: Record<string, ActivityDto['changes']> = {
 };
 
 describe('formatActivitySentence', () => {
-  it('covers all 18 ACTIVITY_VERBS with grammatical copy and zero raw keys, UUIDs or secrets', () => {
-    expect(ACTIVITY_VERBS).toHaveLength(18);
+  // P2 (FR-27) appended `attachment.added` / `attachment.removed`: 18 -> 20 verbs.
+  // The two attachment sentences get their dedicated copy in PT2-33 (Batch 9); until then they
+  // render the generic fallback, which still satisfies every safety assertion below.
+  it('covers all 20 ACTIVITY_VERBS with grammatical copy and zero raw keys, UUIDs or secrets', () => {
+    expect(ACTIVITY_VERBS).toHaveLength(20);
     for (const verb of ACTIVITY_VERBS) {
       const sentence = formatActivitySentence(
         entry({

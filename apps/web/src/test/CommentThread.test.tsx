@@ -38,6 +38,7 @@ function makeComments(): CommentDto[] {
       createdAt: '2025-01-06T10:00:00.000Z',
       editedAt: null,
       deletedAt: null,
+      mentions: [],
     },
     {
       id: OTHER_ID,
@@ -46,6 +47,7 @@ function makeComments(): CommentDto[] {
       createdAt: '2025-01-06T10:05:00.000Z',
       editedAt: null,
       deletedAt: null,
+      mentions: [],
     },
     {
       id: EDITED_ID,
@@ -54,6 +56,7 @@ function makeComments(): CommentDto[] {
       createdAt: '2025-01-06T10:10:00.000Z',
       editedAt: '2025-01-06T10:20:00.000Z',
       deletedAt: null,
+      mentions: [],
     },
     {
       id: DELETED_ID,
@@ -62,6 +65,7 @@ function makeComments(): CommentDto[] {
       createdAt: '2025-01-06T10:15:00.000Z',
       editedAt: null,
       deletedAt: '2025-01-06T11:00:00.000Z',
+      mentions: [],
     },
   ];
 }

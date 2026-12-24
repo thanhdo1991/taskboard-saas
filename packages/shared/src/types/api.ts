@@ -4,6 +4,7 @@ import type {
   ActivityVerb,
   InviteResolutionState,
   InviteState,
+  NotificationType,
   PaletteColor,
   Role,
   TaskPriority,
@@ -81,6 +82,8 @@ export interface UserDto {
   timezone: string;
   createdAt: IsoDate;
   lastSeenAt: IsoDate | null;
+  /** FR-23 — null ⇒ the verification banner shows. Never gates any action. */
+  emailVerifiedAt: IsoDate | null;
 }
 
 export interface MembershipDto {
@@ -249,6 +252,8 @@ export interface BoardColumnDto {
   count: number;
   tasks: TaskDto[];
   nextCursor: string | null;
+  /** FR-28 — null ⇒ no limit configured. Always the whole column, never per lane. */
+  wipLimit: number | null;
 }
 
 export interface BoardDto {
@@ -266,6 +271,8 @@ export interface CommentDto {
   editedAt: IsoDate | null;
   /** Soft-delete placeholder marker. */
   deletedAt: IsoDate | null;
+  /** FR-25 — resolved mentions, ordered by first appearance; `[]` when deleted. */
+  mentions: UserSummary[];
 }
 
 export interface CommentCreateResponse {
@@ -348,4 +355,81 @@ export interface BoardFilters {
   priority?: TaskPriority;
   labelIds?: Id[];
   due?: DueFilter;
+}
+
+// ---------------------------------------------------------------------------
+// P2 DTOs (ARCHITECTURE-P2 §3.4)
+// ---------------------------------------------------------------------------
+
+// ---- FR-22 / FR-23 ----
+
+export interface ForgotPasswordResponse {
+  ok: true;
+  /** Present ONLY when `exposeEmailLinks` is on (dev/E2E). Absent in production. */
+  devResetUrl?: string;
+}
+
+export interface EmailVerifyResponse {
+  verified: true;
+  user: UserDto;
+}
+
+// ---- FR-24 ----
+
+export interface NotificationDto {
+  id: Id;
+  type: NotificationType;
+  /** null for DUE_SOON and for rows whose actor was hard-deleted. Never includes email. */
+  actor: UserSummary | null;
+  /** Non-null only when the task row exists AND `deletedAt IS NULL` (clickable). */
+  taskId: Id | null;
+  /** e.g. `"GEN-12"`. */
+  taskKey: string | null;
+  taskTitle: string | null;
+  projectId: Id | null;
+  projectName: string | null;
+  commentId: Id | null;
+  readAt: IsoDate | null;
+  createdAt: IsoDate;
+}
+
+export interface UnreadCountDto {
+  unreadCount: number;
+}
+
+// ---- FR-27 ----
+
+export interface AttachmentDto {
+  id: Id;
+  taskId: Id;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedBy: UserSummary;
+  createdAt: IsoDate;
+}
+
+export interface AttachmentUploadResponse {
+  attachment: AttachmentDto;
+  attachmentCount: number;
+}
+
+export interface AttachmentDeleteResponse {
+  attachmentCount: number;
+}
+
+// ---- FR-28 ----
+
+export type WipLimitsDto = Record<TaskStatus, number | null>;
+
+// ---- FR-31 ----
+
+/** `total` is present only for cross-column (list) queries — see D18. */
+export interface TaskListPageInfo extends PageInfo {
+  total?: number;
+}
+
+export interface TaskListPage {
+  data: TaskDto[];
+  page: TaskListPageInfo;
 }

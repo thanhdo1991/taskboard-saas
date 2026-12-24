@@ -17,4 +17,5 @@ blob-report/
 playwright/.cache/
 .workbuddy-ai/
 apps/api/prisma/*.db
+apps/api/var/
 *.tsbuildinfo

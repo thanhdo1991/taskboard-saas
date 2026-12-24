@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TASK_PRIORITIES, TASK_STATUSES } from '../constants/enums';
+import { SORT_DIRS, TASK_PRIORITIES, TASK_SORTS, TASK_STATUSES } from '../constants/enums';
 import { BOARD_PAGE_MAX, DESC_MAX, TITLE_MAX } from '../constants/limits';
 
 /** Schema fragments are reused by the optimistic inline editors (§5.7). */
@@ -85,9 +85,16 @@ export const boardFiltersSchema = z.object({
 });
 export type BoardFiltersInput = z.infer<typeof boardFiltersSchema>;
 
+/**
+ * FR-09 / FR-31: the column query. Extended **in place** for P2 — `status` is now optional so
+ * the same endpoint serves the cross-column list view, `sort`/`dir` carry the list order and
+ * the cursor ceiling is 512 for the base64 keyset payload (ARCHITECTURE-P2 §3.5).
+ */
 export const listColumnQuerySchema = boardFiltersSchema.extend({
-  status: z.enum(TASK_STATUSES),
-  cursor: z.preprocess(emptyToUndefined, z.string().min(1).max(256).optional()),
+  status: z.preprocess(emptyToUndefined, z.enum(TASK_STATUSES).optional()),
+  sort: z.preprocess(emptyToUndefined, z.enum(TASK_SORTS).optional()),
+  dir: z.preprocess(emptyToUndefined, z.enum(SORT_DIRS).optional()),
+  cursor: z.preprocess(emptyToUndefined, z.string().min(1).max(512).optional()),
   limit: z.preprocess(
     emptyToUndefined,
     z.coerce.number().int().min(1).max(BOARD_PAGE_MAX).optional(),

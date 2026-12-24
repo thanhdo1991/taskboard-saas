@@ -126,6 +126,7 @@ export function useAddComment(taskId: string) {
         createdAt: new Date().toISOString(),
         editedAt: null,
         deletedAt: null,
+        mentions: [],
       };
 
       queryClient.setQueryData<CommentsData>(commentsQueryKey(taskId), (old) => {
